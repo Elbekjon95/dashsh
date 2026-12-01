@@ -130,10 +130,7 @@ export default function WorldMap({ homes, pairs, hub, unit = "reys", aspect = 2.
     return out;
   })();
 
-  let missing = 0;
-  g.list.forEach((d) => { if (!proj(d.code)) missing++; });
 
-  const foot = ((missing ? "Xaritada koʻrsatilmagan (koordinatasi yoʻq): " + missing + " ta aeroport. " : "") + "Doira ustiga olib boring — chiziq va aeroport nomi chiqadi.");
   const on = (code: string) => ({ onMouseEnter: () => setHot(code), onMouseLeave: () => setHot(null) });
 
   return (
@@ -222,7 +219,6 @@ export default function WorldMap({ homes, pairs, hub, unit = "reys", aspect = 2.
           </div>
         );
       })() : null}
-      <div className="wmap__foot">{foot}</div>
     </div>
   );
 }

@@ -189,17 +189,20 @@ function Detail(p: { a: Ap; pr: ReturnType<typeof periods>; k: string; unit: str
     );
   } else if (slide === 1) {
     const x = xkIndex(D), ci = x.ci, byDay: Record<string, number> = {};
+    // birinchi koʻrinish (bugun) — oxirgi 7 kun; oy tanlansa — shu oyning barcha kunlari
+    const wk = new Date(+pr.to.slice(0, 4), +pr.to.slice(5, 7) - 1, +pr.to.slice(8, 10) - 6);
+    const rFrom = pr.daily ? iso(wk) : pr.mfrom, rTo = pr.daily ? pr.to : pr.mto;
     (a.code === "ALL" ? AP_LIST.flatMap((c) => x.by[c] || []) : x.by[a.code] || []).forEach((r) => {
       const d = r[ci.kun];
-      if (d >= pr.mfrom && d <= pr.mto) {
+      if (d >= rFrom && d <= rTo) {
         const m = zeroM();
         m.flights = r[ci.f]; m.pax = r[ci.pa] + r[ci.pd]; m.cargo_kg = r[ci.c]; m.mail_kg = r[ci.m]; m.fuel_kg = r[ci.u];
         byDay[d] = (byDay[d] || 0) + mVal(m, k);
       }
     });
     const days: string[] = [];
-    const dd = new Date(+pr.mfrom.slice(0, 4), +pr.mfrom.slice(5, 7) - 1, 1);
-    while (iso(dd) <= pr.mto && days.length < 31) { days.push(iso(dd)); dd.setDate(dd.getDate() + 1); }
+    const dd = new Date(+rFrom.slice(0, 4), +rFrom.slice(5, 7) - 1, +rFrom.slice(8, 10));
+    while (iso(dd) <= rTo && days.length < 31) { days.push(iso(dd)); dd.setDate(dd.getDate() + 1); }
     const vals = days.map((d) => byDay[d] || 0), mx = Math.max(1, ...vals), W = 640, H = 300, slot = W / Math.max(1, days.length);
     const bi = vals.indexOf(Math.max(...vals)), avg = vals.reduce((s, v) => s + v, 0) / Math.max(1, days.length);
     body = (
@@ -224,7 +227,7 @@ function Detail(p: { a: Ap; pr: ReturnType<typeof periods>; k: string; unit: str
                     </g>
                   );
                 })()}
-                {i === 0 || i === days.length - 1 || (i + 1) % 5 === 0 ? <text x={i * slot + slot / 2} y={H + 13} textAnchor="middle">{d.slice(8)}</text> : null}
+                {days.length <= 10 ? <text x={i * slot + slot / 2} y={H + 13} textAnchor="middle">{d.slice(8) + "." + d.slice(5, 7)}</text> : i === 0 || i === days.length - 1 || (i + 1) % 5 === 0 ? <text x={i * slot + slot / 2} y={H + 13} textAnchor="middle">{d.slice(8)}</text> : null}
               </g>
             );
           })}
