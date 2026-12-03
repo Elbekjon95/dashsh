@@ -11,6 +11,7 @@ import Stat from "./tabs/Stat";
 import Kechikish from "./tabs/Kechikish";
 import Avia from "./tabs/Avia";
 import Yon from "./tabs/Yon";
+import Telemetry from "./tabs/Telemetry";
 
 const TABS: { id: string; t: string; C: () => ReactNode }[] = [
   { id: "bugun", t: "Dashbord", C: Bugun },
@@ -18,6 +19,7 @@ const TABS: { id: string; t: string; C: () => ReactNode }[] = [
   { id: "kechikish", t: "Kechikishlar", C: Kechikish },
   { id: "avia", t: "Aviakompaniyalar", C: Avia },
   { id: "yon", t: "Yoʻnalishlar", C: Yon },
+  { id: "tele", t: "Telemetriya", C: Telemetry },
 ];
 const DAVR_TABS = ["kechikish", "avia", "yon"];
 const LS_KEY = "dash.s3";

@@ -685,3 +685,25 @@ body { background: var(--page); }
 .yc__ct { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .yc__retry { margin-left: 8px; border: 1px solid var(--v-line); background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 650; color: var(--v-deep); cursor: pointer; }
 .rng__nocmp { font-size: 12.5px; color: var(--v-faint); }
+
+/* ---------------------------------------------------------------- Telemetriya (havo sifati stansiyalari) */
+.tel__groups { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.tel__group { display: flex; flex-direction: column; gap: 4px; }
+/* panel kengligiga qarab 5–6 ustun: har guruh bitta qatorga sigʻadi, scroll kerak emas */
+.uzm .tel__tiles { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 5px; flex: none; grid-auto-rows: auto; }
+.uzm .tel__tiles .uzm__tile { padding: 5px 8px; gap: 1px; border-radius: 10px; }
+.uzm .tel__tiles .uzm__tile-label { font-size: 10px; line-height: 1.2; white-space: normal; }
+.uzm .tel__tiles .uzm__tile strong { font-size: 16px; white-space: nowrap; }
+.tel__pin--off .uzm__dot { fill: rgba(190, 240, 226, 0.25); stroke: rgba(233, 255, 249, 0.45); stroke-width: 1; }
+.tel__pin--off .uzm__code { opacity: 0.45; }
+.uzm__dot.tel__dot--err { fill: #f0a35a; }
+.tel__pulse { fill: none; stroke: #8ad4c4; stroke-width: 2; opacity: 0.6; transform-box: fill-box; transform-origin: center; animation: tel-pulse 2.4s ease-out infinite; pointer-events: none; }
+@keyframes tel-pulse { from { transform: scale(0.8); opacity: 0.7; } to { transform: scale(1.9); opacity: 0; } }
+.tel__leg { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
+.tel__leg i { width: 10px; height: 10px; border-radius: 999px; }
+.tel__leg-on { background: #8ad4c4; border: 1.5px solid #e9fff9; }
+.tel__leg-off { background: rgba(190, 240, 226, 0.25); border: 1px solid rgba(233, 255, 249, 0.45); }
+.wmap__top button.tel__chip--off { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) { .tel__pulse { animation: none; } }
+.uzm__dot.tel__dot--stale { fill: #e9c46a; }
+.tel__stale { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border-radius: 10px; font-size: 11.5px; color: #8a5a00; background: #fff6df; border: 1px solid #f3dc9f; }
