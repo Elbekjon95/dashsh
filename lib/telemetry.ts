@@ -4,7 +4,8 @@
 // Manzil, IP va kalit hech qachon brauzerga, logga yoki javobga chiqmaydi.
 // Stansiya aeroportga oʻz koordinatasi boʻyicha eng yaqin aeroport sifatida bogʻlanadi
 // (yoki oʻzgaruvchi nomi TELEMETRIYA_<AEROPORT_KODI> boʻlsa — shu aeroportga).
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { AP_LIST, COORDS } from "./static";
 
@@ -13,6 +14,7 @@ export type TelStation = {
   ap: string | null; // aeroport kodi (masalan SKD) yoki aniqlanmagan
   name: string; // stansiya / qurilma raqami (masalan MK0012)
   org: string; // tashkilot
+  address: string; // stansiya manzili
   kind: string; // stansiya turi (masalan "fonoviy")
   ts: string; // oʻlchov vaqti (manba bergan koʻrinishda)
   params: TelParam[];
@@ -24,7 +26,9 @@ export type TelStation = {
 
 const CACHE_MS = 60_000;
 const TIMEOUT_MS = 10_000;
-const LAST_GOOD_MS = 24 * 3600_000; // aloqa uzilsa, oxirgi yaxshi maʼlumot shuncha vaqt koʻrsatiladi
+// Har bir stansiyaning oxirgi muvaffaqiyatli javobi diskda saqlanadi — server qayta ishga tushsa ham yoʻqolmaydi.
+// Loyiha papkasidan tashqarida (dev server uni kuzatib, sahifani qayta yuklamasligi uchun). TELEMETRY_CACHE_FILE bilan oʻzgartirish mumkin.
+const LAST_FILE = process.env.TELEMETRY_CACHE_FILE || path.join(/*turbopackIgnore: true*/ os.tmpdir(), "situation-dashboard-telemetry-last.json");
 const g = globalThis as unknown as {
   __tel?: { at: number; data: TelStation[] } | null;
   __telP?: Promise<TelStation[]> | null;
@@ -103,7 +107,7 @@ function sources(): Src[] {
 async function fetchOne(src: Src): Promise<TelStation[]> {
   const c = ALIAS[src.code] || src.code;
   const forcedAp = AP_LIST.includes(c) ? c : null;
-  const fail = (err: string): TelStation[] => [{ ap: forcedAp, name: "", org: "", kind: "", ts: "", params: [], ok: false, err }];
+  const fail = (err: string): TelStation[] => [{ ap: forcedAp, name: "", org: "", address: "", kind: "", ts: "", params: [], ok: false, err }];
   try {
     const r = await fetch(src.url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store", headers: src.auth ? { Authorization: src.auth } : undefined });
     if (r.status === 401 || r.status === 403) return fail(src.auth ? "login yoki parol notoʻgʻri" : "server login va parol talab qilyapti");
@@ -117,6 +121,7 @@ async function fetchOne(src: Src): Promise<TelStation[]> {
         ap: forcedAp || nearestAirport(num(s.latitude), num(s.longitude)),
         name: String(s.name || devs[0]?.name || ""),
         org: String(s.organization_name || ""),
+        address: String(s.address || "").trim(),
         kind: String(s["station name"] || s.station_name || ""),
         ts: String(s.timestamp || ""),
         params,
@@ -142,18 +147,22 @@ export async function getTelemetry(): Promise<TelStation[]> {
   if (g.__tel && Date.now() - g.__tel.at < CACHE_MS) return g.__tel.data;
   if (g.__telP) return g.__telP;
   const srcs = sources();
-  const last = (g.__telLast ||= {});
+  if (!g.__telLast) { // birinchi marta — diskdan yuklaymiz
+    try { g.__telLast = JSON.parse(readFileSync(LAST_FILE, "utf8")); } catch { g.__telLast = {}; }
+  }
+  const last = g.__telLast as Record<string, TelStation[]>;
   g.__telP = Promise.all(srcs.map(fetchOne))
     .then((arr) => {
-      // aloqa uzilib-ulanib turadigan stansiyalar: xato boʻlsa — oxirgi muvaffaqiyatli maʼlumotni "eskirgan" belgisi bilan beramiz
+      // aloqa uzilsa — oxirgi muvaffaqiyatli olingan maʼlumotni "eskirgan" belgisi va olingan vaqti bilan beramiz
+      let changed = false;
       const data = arr.flatMap((res, i) => {
         const key = srcs[i].code;
-        if (res.every((s) => s.ok)) { last[key] = res; return res; }
+        if (res.every((s) => s.ok)) { last[key] = res; changed = true; return res; }
         const prev = last[key];
-        const age = prev && prev[0]?.got ? Date.now() - Date.parse(prev[0].got) : Infinity;
-        if (prev && age < LAST_GOOD_MS) return prev.map((s) => ({ ...s, stale: true, err: res[0]?.err }));
+        if (prev && prev.length) return prev.map((s) => ({ ...s, stale: true, err: res[0]?.err }));
         return res;
       });
+      if (changed) { try { writeFileSync(LAST_FILE, JSON.stringify(last)); } catch { /* diskka yozib boʻlmasa — xotirada qoladi */ } }
       g.__tel = { at: Date.now(), data };
       return data;
     })

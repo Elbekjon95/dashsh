@@ -1,0 +1,96 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// Aeroportlardagi ob-havo holati (OpenWeather) — FAQAT server tomonida.
+// Kalit .env.local dagi OPENWEATHER_API_KEY da; u brauzerga, logga yoki javobga chiqmaydi.
+// Holat (quyoshli / bulutli / yomgʻir / qor / tuman …) shu yerdan olinadi; harorat ekranda stansiya sensoridan koʻrsatiladi.
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { COORDS } from "./static";
+
+export type Cond = "clear" | "partly" | "clouds" | "drizzle" | "rain" | "thunder" | "snow" | "fog";
+export type Weather = {
+  ap: string;
+  cond: Cond;
+  day: boolean; // kunduzmi (quyosh chiqqan)
+  temp: number | null; // OpenWeather harorati — stansiya harorati boʻlmasa ishlatiladi
+  clouds: number | null; // bulut, %
+  rain1h: number | null; // soatlik yogʻin, mm
+  ok: boolean;
+  err?: string;
+};
+
+const CACHE_MS = 10 * 60_000; // ob-havo tez oʻzgarmaydi; 11 aeroport × har 10 daqiqa — bepul limitdan ancha kam
+const TIMEOUT_MS = 10_000;
+const g = globalThis as unknown as { __wx?: { at: number; key: string; data: Weather[] }; __wxP?: Promise<Weather[]> | null };
+
+// Next.js .env dagi "$" ni buzishi mumkin — kalitni fayldan oʻzimiz oʻqiymiz, boʻlmasa process.env
+function apiKey(): string {
+  for (const f of [".env.local", ".env"]) {
+    const file = path.join(/*turbopackIgnore: true*/ process.cwd(), f);
+    try {
+      statSync(file);
+      const m = readFileSync(file, "utf8").match(/^\s*OPENWEATHER_API_KEY\s*=\s*(.*?)\s*$/m);
+      if (m && m[1]) return m[1].replace(/^["'](.*)["']$/, "$1");
+    } catch { /* fayl yoʻq */ }
+  }
+  return (process.env.OPENWEATHER_API_KEY || "").trim();
+}
+
+export const weatherConfigured = () => !!apiKey();
+
+// OpenWeather holat kodi → bizning holatimiz (https://openweathermap.org/weather-conditions)
+function condOf(id: number, clouds: number | null): Cond {
+  if (id >= 200 && id < 300) return "thunder";
+  if (id >= 300 && id < 400) return "drizzle";
+  if (id >= 500 && id < 600) return "rain";
+  if (id >= 600 && id < 700) return "snow";
+  if (id >= 700 && id < 800) return "fog";
+  if (id === 800) return "clear";
+  if (id === 801 || id === 802 || (clouds != null && clouds < 50)) return "partly";
+  return "clouds";
+}
+
+async function fetchOne(ap: string, key: string): Promise<Weather> {
+  const c = COORDS[ap];
+  const fail = (err: string): Weather => ({ ap, cond: "clouds", day: true, temp: null, clouds: null, rain1h: null, ok: false, err });
+  if (!c) return fail("koordinata yoʻq");
+  const url = "https://api.openweathermap.org/data/2.5/weather?units=metric&lat=" + c[0] + "&lon=" + c[1] + "&appid=" + encodeURIComponent(key);
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    if (r.status === 401) return fail("ob-havo kaliti notoʻgʻri");
+    if (r.status === 429) return fail("ob-havo soʻrovlari limiti tugadi");
+    if (!r.ok) return fail("ob-havo xizmati xato qaytardi (HTTP " + r.status + ")");
+    const j: any = await r.json();
+    const id = +(j.weather?.[0]?.id ?? 804), clouds = j.clouds?.all ?? null;
+    const now = +(j.dt ?? Date.now() / 1000), sr = +(j.sys?.sunrise ?? 0), ss = +(j.sys?.sunset ?? 0);
+    return {
+      ap,
+      cond: condOf(id, clouds),
+      day: sr && ss ? now >= sr && now < ss : String(j.weather?.[0]?.icon || "d").endsWith("d"),
+      temp: typeof j.main?.temp === "number" ? j.main.temp : null,
+      clouds,
+      rain1h: j.rain?.["1h"] ?? j.snow?.["1h"] ?? null,
+      ok: true,
+    };
+  } catch (e: any) {
+    const code = String(e?.cause?.code || e?.name || "Xato");
+    return fail(code === "TimeoutError" ? "ob-havo xizmati javob bermadi" : "ob-havo xizmatiga ulanib boʻlmadi");
+  }
+}
+
+export async function getWeather(aps: string[]): Promise<Weather[]> {
+  const key = apiKey();
+  if (!key || !aps.length) return [];
+  const want = [...new Set(aps)].sort().join(",");
+  if (g.__wx && g.__wx.key === want && Date.now() - g.__wx.at < CACHE_MS) return g.__wx.data;
+  if (g.__wxP) return g.__wxP;
+  g.__wxP = Promise.all(want.split(",").map((a) => fetchOne(a, key)))
+    .then((data) => {
+      // xato boʻlsa — oldingi yaxshi holatni saqlab qolamiz
+      const prev = g.__wx?.data || [];
+      const merged = data.map((w) => (w.ok ? w : prev.find((p) => p.ap === w.ap && p.ok) || w));
+      g.__wx = { at: Date.now(), key: want, data: merged };
+      return merged;
+    })
+    .finally(() => { g.__wxP = null; });
+  return g.__wxP;
+}
