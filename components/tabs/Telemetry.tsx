@@ -464,7 +464,7 @@ export default function Telemetry() {
       <header className="vg__card-head">
         <div>
           <h2 className="vg__title">
-            Meteorologiya — havo sifati
+            Meteosharoit — havo sifati
             <span className="vg__badge vg__badge--dark">{data ? live.length + " ta stansiya, " + withSt.length + " ta aeroport" : "yuklanmoqda…"}</span>
           </h2>
           <p className="vg__hint">Aeroportlardagi ekologik monitoring stansiyalari: ob-havo, chang va gazlar. Maʼlumot har daqiqada yangilanadi.</p>
