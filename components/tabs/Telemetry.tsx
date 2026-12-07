@@ -363,7 +363,6 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
       ) : (
         <div className="tel2__body">
           {closedDiv ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — reyslar zaxiraga yoʻnaltirilmoqda</b>{"Boshlangan: " + hmS(hol!.at) + " · zaxiraga qoʻngan reyslar: " + hol!.div.length + " (" + altList + ")"}</span></div> : null}
-          {reopened ? <div className="tel2__open">{TI.warn}<span><b>Aeroport qayta ishlayapti</b>{"Qayta ochilgan: " + hmS(hol!.at) + " · zaxiraga yoʻnaltirishlardan keyin 2 ta reys qoʻndi"}</span></div> : null}
           {!closedDiv && !reopened && fog && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
           {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda meteorologiya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
           {sec("w")}
