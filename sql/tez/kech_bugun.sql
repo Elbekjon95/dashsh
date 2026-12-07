@@ -9,6 +9,7 @@
 --          Chet el aeroportlariga yoʻnaltirilganlar bazada yoʻq — ular koʻrinmaydi.
 --          tasdiq = zaxirada qoʻnish, zaxiradan uchish yoki manzilga yetib kelish vaqti bazada bor.
 --          m_fct = asl manzilga yetib kelgan vaqti (manzil aeroportidagi qoʻnish yozuvi)
+--   qon  = oxirgi 24 soatda har bir aeroportga amalda qoʻngan vaqtlar
 --   kun  = 'bugun' yoki 'kecha' (kecha boshlanib, hali tugamagan holatlar bugunga kiradi)
 WITH p AS (SELECT (now() AT TIME ZONE 'UTC') AS hozir, (now() AT TIME ZONE 'UTC')::date AS bugun),
 f AS (
@@ -106,6 +107,12 @@ SELECT json_build_object(
                   to_char(wx.sch, 'YYYY-MM-DD HH24:MI') AS sch, to_char(wx.est, 'YYYY-MM-DD HH24:MI') AS est,
                   CASE WHEN wx.bajarildi THEN to_char(wx.fct, 'YYYY-MM-DD HH24:MI') END AS fct
              FROM wx) w),
+  -- qon = oxirgi 24 soatda aeroportlarga amalda qoʻngan vaqtlar (aeroport yopiq/ochiqligini aniqlash uchun)
+  'qon', (SELECT coalesce(json_object_agg(q.ap, q.t), '{}'::json) FROM (
+           SELECT f.ap, json_agg(to_char(f.fct, 'YYYY-MM-DD HH24:MI') ORDER BY f.fct) AS t
+             FROM f CROSS JOIN p
+            WHERE f.tt = 2 AND NOT f.bekor AND f.fct > p.hozir - interval '24 hour' AND f.fct <= p.hozir
+            GROUP BY f.ap) q),
   'div', (SELECT coalesce(json_agg(d ORDER BY d.kun DESC, d.tasdiq DESC, coalesce(d.fct, d.sch)), '[]'::json) FROM (
            SELECT div.kun, div.ap AS qondi, div.a AS qayerdan, div.manzil, div.ak, div.nr, div.izoh, div.holat, div.tasdiq,
                   to_char(div.sch, 'YYYY-MM-DD HH24:MI') AS sch,

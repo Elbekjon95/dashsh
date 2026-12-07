@@ -92,6 +92,37 @@ export function useSelAp() {
 export function davrNom(davr: string) {
   return davr === "bugun" ? "bugun" : davr === "ytd" ? "yil boshidan kechagacha" : "oxirgi 30 kun";
 }
+// Aeroport ishlayaptimi — zaxiraga yoʻnaltirishlar boʻyicha (tumandan ham ustun turadi):
+//   ketma-ket 2 ta reys shu aeroport oʻrniga zaxira aeroportga qoʻnsa — aeroport "yopiq";
+//   yopiq aeroportga 2 ta reys qoʻnsa — yana "ochiq". Oxirgi 24 soat voqealari vaqt tartibida koʻriladi.
+export type ApHolat = { st: "yopiq" | "ochiq"; at: string; div: any[] };
+export function apHolatlari(K: any): Record<string, ApHolat> {
+  const res: Record<string, ApHolat> = {};
+  if (!K || !K.hozir) return res;
+  const d0 = new Date(String(K.hozir).replace(" ", "T") + ":00Z");
+  d0.setUTCHours(d0.getUTCHours() - 24);
+  const from = d0.toISOString().slice(0, 16).replace("T", " ");
+  const qon: Record<string, string[]> = K.qon || {};
+  const divs: any[] = K.div || [];
+  const aps = new Set<string>(divs.map((d) => d.manzil).filter(Boolean));
+  aps.forEach((ap) => {
+    const ev: { t: string; d?: any }[] = [];
+    divs.forEach((d) => { const t = d.fct || d.sch; if (d.manzil === ap && t && t >= from) ev.push({ t, d }); });
+    (qon[ap] || []).forEach((t) => ev.push({ t }));
+    ev.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.d ? -1 : 1)); // bir vaqtda — avval yoʻnaltirish
+    let st: ApHolat["st"] = "ochiq", at = "", dv: any[] = [], lN = 0, changed = false;
+    for (const e of ev) {
+      if (st === "ochiq") {
+        if (e.d) { dv.push(e.d); lN = 0; if (dv.length >= 2) { st = "yopiq"; at = dv[0].fct || dv[0].sch; changed = true; } }
+        else if (++lN >= 2) dv = [];
+      } else if (e.d) { dv.push(e.d); lN = 0; } // yopiq paytida yana yoʻnaltirildi — qoʻnishlar hisobi qaytadan
+      else if (++lN >= 2) { st = "ochiq"; at = e.t; dv = []; lN = 0; }
+    }
+    if (changed) res[ap] = { st, at, div: st === "yopiq" ? dv : [] };
+  });
+  return res;
+}
+
 export function todayStr(D: DashData) {
   if (D?.kecha?.bugun) return String(D.kecha.bugun); // bazadagi joriy UTC sana (Grafana "Today UTC" bilan bir xil)
   if (D?.meta?.yaratildi) return String(D.meta.yaratildi).slice(0, 10);

@@ -3,7 +3,7 @@
 // Maʼlumot /api/telemetry dan (server stansiyalarga oʻzi murojaat qiladi; manzillar brauzerga chiqmaydi).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AP_FULL, AP_LIST, COORDS, REG_NAME, REG_SHORT } from "@/lib/static";
-import { ChevL, ChevR, PauseIcon, PlayIcon } from "@/lib/dash";
+import { ChevL, ChevR, PauseIcon, PlayIcon, apHolatlari, useDash, type ApHolat } from "@/lib/dash";
 import { AP_REGION, NAMED, UZ_PATHS, uzProject } from "@/lib/uzcalc";
 import { ICONS } from "../UzMap";
 
@@ -241,6 +241,8 @@ function WxIcon({ w, size = 40 }: { w: Wx; size?: number }) {
 // Tuman: koʻrinish 250 m dan past boʻlsa — aeroport ishlamayapti deb belgilanadi.
 // Manba ustuvorligi: 1) stansiya API (koʻrinish datchigi boʻlsa), 2) OpenWeather.
 const FOG_MIN = 250;
+// bazadagi vaqt ("YYYY-MM-DD HH:MM") → "dd.mm HH:MM"
+const hmS = (t?: string) => (t ? t.slice(8, 10) + "." + t.slice(5, 7) + " " + t.slice(11, 16) : "—");
 const VIS_KEYS = ["VIS", "VISIBILITY", "MOR"];
 function visOf(st: Station[], wx?: Wx): { v: number | null; src: "st" | "wx" | null } {
   for (const s of st) {
@@ -299,7 +301,7 @@ function DustCard({ p }: { p: Param }) {
   );
 }
 
-function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Station[]; wx?: Wx; onEnter: () => void; onLeave: () => void; nav: ReactNode }) {
+function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st: Station[]; wx?: Wx; hol?: ApHolat; onEnter: () => void; onLeave: () => void; nav: ReactNode }) {
   const s = st[0];
   // stansiyadan maʼlumot boʻlmasa — ob-havo koʻrsatkichlari OpenWeather dan
   const fromWx = !(s && s.ok) && !!(wx && wx.ok);
@@ -316,7 +318,11 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
   // har bir koʻrsatkich uchun: stansiya qiymati (null boʻlmasa), aks holda OpenWeather qiymati
   const merged: Param[] = base.map((p) => (p.value != null || fromWx ? p : wxFill.find((f) => f.key === p.key && f.value != null) || p));
   if (!fromWx) wxFill.forEach((f) => { if (f.value != null && !merged.some((m) => m.key === f.key)) merged.push(f); });
-  const vis = visOf(st, wx), closed = vis.v != null && vis.v < FOG_MIN;
+  // ustuvorlik: 1) zaxiraga yoʻnaltirishlar / qayta qoʻnishlar, 2) tuman (koʻrinish < 250 m)
+  const vis = visOf(st, wx), fog = vis.v != null && vis.v < FOG_MIN;
+  const closedDiv = hol?.st === "yopiq", reopened = hol?.st === "ochiq";
+  const closed = closedDiv || (!reopened && fog);
+  const altList = closedDiv ? Array.from(new Set(hol!.div.map((d) => d.qondi))).join(", ") : "";
   const params = merged.slice().sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99));
   const P = (k: string) => params.find((p) => p.key === k);
   const temp = P("TEMP"), hum = P("HUM"), press = P("PRESS"), ws = P("WIND_S"), wd = P("WIND_D");
@@ -356,7 +362,9 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
         <div className="vg__none">Stansiyadan maʼlumot kelmadi: {s.err}</div>
       ) : (
         <div className="tel2__body">
-          {closed && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
+          {closedDiv ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — reyslar zaxiraga yoʻnaltirilmoqda</b>{"Boshlangan: " + hmS(hol!.at) + " · zaxiraga qoʻngan reyslar: " + hol!.div.length + " (" + altList + ")"}</span></div> : null}
+          {reopened ? <div className="tel2__open">{TI.warn}<span><b>Aeroport qayta ishlayapti</b>{"Qayta ochilgan: " + hmS(hol!.at) + " · zaxiraga yoʻnaltirishlardan keyin 2 ta reys qoʻndi"}</span></div> : null}
+          {!closedDiv && !reopened && fog && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
           {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda meteorologiya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
           {sec("w")}
           <div className="tel2__wgrid">
@@ -437,7 +445,13 @@ export default function Telemetry() {
   }, [data]);
   const withSt = AP_LIST.filter((a) => byAp[a] && COORDS[a]);
   const live = withSt.filter((a) => byAp[a].some((s) => s.ok));
-  const closedAp = useMemo(() => new Set(withSt.filter((a) => { const v = visOf(byAp[a] || [], wxOf[a]).v; return v != null && v < FOG_MIN; })), [withSt, byAp, wxOf]);
+  const { D } = useDash();
+  const hol = useMemo(() => apHolatlari(D?.kech_bugun), [D]);
+  const closedAp = useMemo(() => new Set(withSt.filter((a) => {
+    if (hol[a]) return hol[a].st === "yopiq"; // zaxiraga yoʻnaltirish qoidasi tumandan ustun
+    const v = visOf(byAp[a] || [], wxOf[a]).v; return v != null && v < FOG_MIN;
+  })), [withSt, byAp, wxOf, hol]);
+  const whyClosed = (a: string) => (hol[a]?.st === "yopiq" ? "reyslar zaxira aeroportga yoʻnaltirilmoqda" : "tuman, koʻrinish 250 m dan past");
   const unmapped = (data?.stations || []).filter((s) => !s.ap).length;
   const eff = code && withSt.includes(code) ? code : withSt[0] || "";
   const pickedReg = AP_REGION[eff];
@@ -511,17 +525,17 @@ export default function Telemetry() {
                     <circle cx={p[0]} cy={p[1]} r={r} className={"uzm__dot" + (has && !ok ? " tel__dot--err" : ok && !fresh ? " tel__dot--stale" : "")} />
                     <text x={lx} y={ly} textAnchor={side === "left" ? "end" : side === "right" ? "start" : "middle"} className="uzm__code">{a}</text>
                     {wxOf[a] ? <svg x={p[0] - 13} y={side === "up" ? p[1] + r + 4 : p[1] - r - 30} width="26" height="26" viewBox="0 0 24 24" overflow="visible" className="tel__mapwx"><WxIcon w={wxOf[a]} size={24} /></svg> : null}
-                    <title>{(AP_FULL[a] || a) + (closedAp.has(a) ? " — ISHLAMAYAPTI: tuman, koʻrinish 250 m dan past" : "") + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan")}</title>
+                    <title>{(AP_FULL[a] || a) + (closedAp.has(a) ? " — ISHLAMAYAPTI: " + whyClosed(a) : "") + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan")}</title>
                   </g>
                 );
               })}
             </svg>
-            <div className="uzm__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman)</span></div>
+            <div className="uzm__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman yoki zaxiraga yoʻnaltirish)</span></div>
           </div>
           <ul className="wmap__top">
             {withSt.map((a) => (
               <li key={a}>
-                <button className={(a === eff ? "on" : "") + (closedAp.has(a) ? " tel__chip--closed" : "")} title={(AP_FULL[a] || a) + (closedAp.has(a) ? " — ishlamayapti (tuman)" : "")} onClick={() => pick(a)}>
+                <button className={(a === eff ? "on" : "") + (closedAp.has(a) ? " tel__chip--closed" : "")} title={(AP_FULL[a] || a) + (closedAp.has(a) ? " — ishlamayapti: " + whyClosed(a) : "")} onClick={() => pick(a)}>
                   <b>{a}</b><span>{AP_FULL[a]}</span>
                 </button>
               </li>
@@ -530,7 +544,7 @@ export default function Telemetry() {
           <div className="wmap__foot">{foot}{unmapped ? " · " + unmapped + " ta stansiya aeroportga bogʻlanmadi (koordinatasi aeroportlardan uzoq)." : ""}</div>
         </div>
         {eff ? (
-          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} onEnter={() => setHold(true)} onLeave={() => setHold(false)}
+          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} hol={hol[eff]} onEnter={() => setHold(true)} onLeave={() => setHold(false)}
             nav={withSt.length > 1 ? (
               <div className="uzm__arrows">
                 <button aria-label="Oldingi" onClick={() => step(-1)}><ChevL /></button>

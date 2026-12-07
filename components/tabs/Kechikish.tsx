@@ -30,7 +30,7 @@ function KechDavr() {
     const c = r["n_" + p], mm = r["m_" + p];
     if (!c) return;
     (byK[r.kod] = byK[r.kod] || { n: 0, m: 0 }); byK[r.kod].n += c; byK[r.kod].m += mm;
-    const g = dGroup(r.kod); (byG[g] = byG[g] || { n: 0, m: 0 }); byG[g].n += c; byG[g].m += mm;
+    const g = dGroup(r.kod); if (g !== "Kodsiz / nomaʼlum") { (byG[g] = byG[g] || { n: 0, m: 0 }); byG[g].n += c; byG[g].m += mm; }
     if (r.xiz === "-") return; // "Koʻrsatilmagan" xizmat ro'yxatga kiritilmaydi
     const xs = (D.lugat && D.lugat.ks && D.lugat.ks[r.xiz]) || r.xiz;
     if (!/[\p{L}\p{N}]/u.test(String(xs))) return; // "....." kabi mazmunsiz nomlar ham kiritilmaydi

@@ -4,7 +4,7 @@
 // ob-havo sababli kechikkan / bekor qilingan reyslar va zaxira (yondosh) aeroportlarga qoʻnganlar.
 import { N, P, sum } from "@/lib/format";
 import { TipRow, dGroup, useDash, useLookups } from "@/lib/dash";
-import { Card, DataTable, Rank, Row, Stats, type RankItem } from "../charts";
+import { Card, DataTable, Lines, Rank, Row, Stats, type RankItem } from "../charts";
 import { useLang } from "../I18n";
 
 const hm = (s?: string | null, bugun?: string) => (!s ? "—" : s.slice(0, 10) === bugun ? s.slice(11, 16) : s.slice(8, 10) + "." + s.slice(5, 7) + " " + s.slice(11, 16));
@@ -51,7 +51,37 @@ export default function KechBugun() {
   // bugungi kechikish sabablari (guruhlar)
   const kod: any[] = (K.kod || []).filter((r: any) => one(r.ap));
   const byG: Record<string, { n: number; m: number }> = {};
-  kod.forEach((r) => { const g = dGroup(r.kod); (byG[g] = byG[g] || { n: 0, m: 0 }); byG[g].n += r.n; byG[g].m += r.m; });
+  kod.forEach((r) => { const g = dGroup(r.kod); if (g === "Kodsiz / nomaʼlum") return; (byG[g] = byG[g] || { n: 0, m: 0 }); byG[g].n += r.n; byG[g].m += r.m; });
+  // masʼul xizmat (bugun)
+  const byX: Record<string, { n: number; m: number }> = {};
+  kod.forEach((r) => {
+    if (!r.xiz || r.xiz === "-") return;
+    const xs = String((D.lugat && D.lugat.ks && D.lugat.ks[r.xiz]) || r.xiz);
+    if (!/[\p{L}\p{N}]/u.test(xs)) return;
+    (byX[xs] = byX[xs] || { n: 0, m: 0 }); byX[xs].n += r.n; byX[xs].m += r.m;
+  });
+  const iX: RankItem[] = Object.keys(byX).map((x) => ({ code: x, sub: "", value: byX[x].n, m: byX[x].m, extra: N(byX[x].m / byX[x].n) + " daq" })).sort((x, y) => y.value - x.value);
+  const tipX = (it: RankItem) => (
+    <>
+      <div className="h">{it.code}</div>
+      <TipRow name="Kechikkan uchishlar" val={N(it.value)} />
+      <TipRow name="Oʻrtacha kechikish" val={N((it as any).m / it.value) + " daq"} />
+    </>
+  );
+
+  // ob-havo taʼsiri soatlar boʻyicha — oxirgi 24 soat (bazadagi vaqt)
+  const now = new Date(String(K.hozir).replace(" ", "T") + ":00Z");
+  const hKeys: string[] = [], hLbl: string[] = [], hTip: string[] = [];
+  for (let i = 23; i >= 0; i--) {
+    const t = new Date(now.getTime() - i * 3600000).toISOString();
+    hKeys.push(t.slice(0, 10) + " " + t.slice(11, 13)); hLbl.push(t.slice(11, 13));
+    hTip.push(t.slice(8, 10) + "." + t.slice(5, 7) + " " + t.slice(11, 13) + ":00 – " + t.slice(11, 13) + ":59");
+  }
+  const hIdx = (s?: string | null) => (s ? hKeys.indexOf(s.slice(0, 13)) : -1);
+  const hW = hKeys.map(() => 0), hB = hKeys.map(() => 0), hD = hKeys.map(() => 0);
+  wxAll.forEach((r) => { const i = hIdx(r.sch); if (i >= 0) (r.bekor ? hB : hW)[i]++; });
+  divAll.forEach((r) => { const i = hIdx(r.fct || r.sch); if (i >= 0) hD[i]++; });
+  const hHas = hW.some(Boolean) || hB.some(Boolean) || hD.some(Boolean);
   const gTot = Object.keys(byG).reduce((t, x) => t + byG[x].n, 0);
   const iG: RankItem[] = Object.keys(byG).map((g) => ({ code: g, sub: "", value: byG[g].n, m: byG[g].m, extra: P(byG[g].n / (gTot || 1)) + " · " + N(byG[g].m / byG[g].n) + " daq" })).sort((x, y) => y.value - x.value);
   const tipG = (it: RankItem) => (
@@ -91,6 +121,13 @@ export default function KechBugun() {
         { l: "Hali zaxirada kutmoqda", v: N(kutm.length), s: (destTxt ? "asl manzil: " + destTxt + " · " : "") + "manzilga yetib kelgan: " + N(yetdi) },
       ]} />
 
+      <Card title="Ob-havo taʼsiri soatlar boʻyicha — oxirgi 24 soat" hint="Kechikkan va bekor qilinganlar — reja vaqti boʻyicha · zaxiraga yoʻnaltirilganlar — zaxirada qoʻngan vaqti boʻyicha"
+        chart={hHas ? <Lines labels={hLbl} tips={hTip} fmt={N} fmtAxis={N} h={240} labelW={34} series={[
+          { name: "Zaxira aeroportga yoʻnaltirilgan", fill: "teal", values: hD, area: true },
+          { name: "Ob-havo sababli kechikkan", fill: "orange", values: hW },
+          { name: "Ob-havo sababli bekor qilingan", fill: "red", values: hB },
+        ]} /> : <div className="vg__none">Oxirgi 24 soatda ob-havo taʼsiri qayd etilmagan</div>} />
+
       <Card title="Zaxira (yondosh) aeroportlarga yoʻnaltirilgan reyslar">
         {div.length ? (
           <DataTable scroll rows={div} cols={[
@@ -123,7 +160,11 @@ export default function KechBugun() {
       <Row cls="vg__row--two">
         <Card title="Bugungi kechikish sabablari (guruhlar)" hint="Bugun 15 daqiqadan koʻp kechikib uchganlar · IATA sabab kodlari guruhlarga yigʻilgan"
           chart={iG.length ? <Rank items={iG} tip={tipG} tone="red" /> : <div className="vg__none">Bugun kechikkan uchish yoʻq</div>} />
-        <Card title="Aeroportlar boʻyicha — bugun" hint="Uchishlar, kechikishlar, bekor qilinganlar va ob-havo taʼsiri">
+        <Card title="Masʼul xizmat — bugun" hint="Bugun 15 daqiqadan koʻp kechikib uchganlar · bazadagi kechikish xizmati boʻyicha · oʻngda — oʻrtacha kechikish"
+          chart={iX.length ? <Rank items={iX.slice(0, 12)} tip={tipX} tone="deep" /> : <div className="vg__none">Bugun masʼul xizmat koʻrsatilgan kechikish yoʻq</div>} />
+      </Row>
+
+      <Card title="Aeroportlar boʻyicha — bugun" hint="Uchishlar, kechikishlar, bekor qilinganlar va ob-havo taʼsiri">
           <DataTable scroll rows={ap.filter((r) => r.u || r.b || r.rej).sort((x, y) => y.rej - x.rej)} cols={[
             { h: "Aeroport", f: (r) => place(r.ap) },
             { h: "Uchgan", n: true, f: (r) => N(r.u) },
@@ -133,8 +174,7 @@ export default function KechBugun() {
             { h: "Ob-havo", n: true, f: (r) => N(wx.filter((w) => w.ap === r.ap).length) },
             { h: "Zaxiraga qoʻngan", n: true, f: (r) => N(divT.filter((d) => d.qondi === r.ap).length) },
           ]} />
-        </Card>
-      </Row>
+      </Card>
     </>
   );
 }

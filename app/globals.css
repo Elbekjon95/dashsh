@@ -893,3 +893,9 @@ body { background: var(--page); }
 .tel2__row { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; }
 .uzm .tel__tiles .tel__tile { grid-template-columns: 24px minmax(0, 1fr); }
 .tel2__foot { padding-top: 5px; }
+
+/* Meteosharoit: aeroport zaxiraga yoʻnaltirishlardan keyin qayta ishlayapti */
+.tel2__open { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px;
+  background: #e6f6f1; border: 1px solid #9fd8c6; color: #0f5f52; font-size: 12.5px; line-height: 1.35; }
+.tel2__open svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.tel2__open b { display: block; font-size: 13px; }
