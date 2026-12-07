@@ -62,7 +62,7 @@ export default function Sutka() {
   return (
     <>
       <div className="sut__head" id="sutka">
-        <h2>{ICONS.activity}Joriy sutka <small>{s.bugun} · {tas} Toshkent vaqti ({s.hozir} UTC) holatiga</small></h2>
+        <h2>{ICONS.activity}Joriy sutka <small>{s.bugun} · {tas} Toshkent vaqti holatiga</small></h2>
       </div>
 
       <div className="sut">

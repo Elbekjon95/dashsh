@@ -4,8 +4,14 @@ import { N, P, N1, sum } from "@/lib/format";
 import { TipRow, dGroup, davrNom, useDash, useLookups, useSelAp } from "@/lib/dash";
 import { Card, DataTable, Lines, Rank, Row, Stats, type RankItem } from "../charts";
 import { monthLbl, monthTip } from "./Stat";
+import KechBugun from "./KechBugun";
 
 export default function Kechikish() {
+  const { S } = useDash();
+  return S.davr === "bugun" ? <KechBugun /> : <KechDavr />;
+}
+
+function KechDavr() {
   const { D, S } = useDash();
   const { akName, dDesc } = useLookups();
   const selAp = useSelAp();

@@ -210,7 +210,7 @@ export default function Dashboard({ isAdmin = false }: { isAdmin?: boolean }) {
               <button type="button" className="logoutbtn" title="Chiqish" aria-label="Chiqish" onClick={logout}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>
               </button>
-              <span>{DAVR_TABS.includes(S.tab) ? <Tabs options={[["d30", "Oxirgi 30 kun"], ["ytd", "Yil boshidan"]]} val={S.davr} onPick={(v) => set({ davr: v })} /> : null}</span>
+              <span>{DAVR_TABS.includes(S.tab) ? <Tabs options={S.tab === "kechikish" ? [["bugun", "Bugun"], ["d30", "Oxirgi 30 kun"], ["ytd", "Yil boshidan"]] : [["d30", "Oxirgi 30 kun"], ["ytd", "Yil boshidan"]]} val={S.tab !== "kechikish" && S.davr === "bugun" ? "d30" : S.davr} onPick={(v) => set({ davr: v as DashState["davr"] })} /> : null}</span>
               <select aria-label="Aeroport" value={S.ap} onChange={(e) => set({ ap: e.target.value })}>
                 <option value="ALL">Barcha aeroportlar</option>
                 {AP_LIST.map((a) => <option key={a} value={a}>{AP_NAME[a]} ({a})</option>)}

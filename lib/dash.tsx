@@ -8,7 +8,7 @@ import { nf1v } from "./format";
 export type DashState = {
   tab: string;
   ap: string;
-  davr: "d30" | "ytd";
+  davr: "bugun" | "d30" | "ytd"; // "bugun" — faqat Kechikishlar tabida; boshqa tablarda d30 sifatida ishlatiladi
   metr: "baj" | "pax" | "yuk";
   tTur: string;
   tHolat: string;
@@ -90,7 +90,7 @@ export function useSelAp() {
 }
 
 export function davrNom(davr: string) {
-  return davr === "d30" ? "oxirgi 30 kun" : "yil boshidan kechagacha";
+  return davr === "bugun" ? "bugun" : davr === "ytd" ? "yil boshidan kechagacha" : "oxirgi 30 kun";
 }
 export function todayStr(D: DashData) {
   if (D?.kecha?.bugun) return String(D.kecha.bugun); // bazadagi joriy UTC sana (Grafana "Today UTC" bilan bir xil)

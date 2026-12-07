@@ -108,7 +108,7 @@ export default function Bugun() {
       </Row>
 
       <Row cls="vg__row--charts">
-        <Card title="Soatlar boʻyicha harakat" hint="Bugun har soatda (UTC) nechta qoʻnish va uchish (rejadagi, bekorlarsiz)"
+        <Card title="Soatlar boʻyicha harakat" hint="Bugun har soatda nechta qoʻnish va uchish (rejadagi, bekorlarsiz)"
           chart={<Bars labels={hrs} tips={hrTips} series={[{ name: "Qoʻnishlar", fill: "teal", values: arr }, { name: "Uchishlar", fill: "orange", values: dep }]} fmt={N} h={230} labelW={34} />}
           table={<DataTable scroll rows={hrs.map((_, i) => ({ h: hrTips[i], a: arr[i], d: dep[i] }))} cols={[{ h: "Soat", f: (r) => r.h }, { h: "Qoʻnish", n: true, f: (r) => N(r.a) }, { h: "Uchish", n: true, f: (r) => N(r.d) }]} />} />
         <Card title="Kunlar boʻyicha reyslar" hint="Oxirgi 7 kun: qoʻnish va uchish birga"

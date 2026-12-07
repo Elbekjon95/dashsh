@@ -133,7 +133,7 @@ export default function StatRange({ children }: { children?: React.ReactNode }) 
   return (
     <>
       <Card title={<span className="rng__ttl">{ICONS.calendar}Davrlarni solishtirish</span>}
-        hint="Istalgan sana oraligʻini tanlang — natija bazadan hisoblanadi va tanlangan solishtirish davri bilan taqqoslanadi. Kun — UTC, hisob qoidalari joriy sutka bilan bir xil.">
+        hint="Istalgan sana oraligʻini tanlang — natija bazadan hisoblanadi va tanlangan solishtirish davri bilan taqqoslanadi. Hisob qoidalari joriy sutka bilan bir xil.">
         <div className="rng">
           <div className="rng__mode">
             <button type="button" className={mode === "preset" ? "on" : ""} onClick={() => setM("preset")}>Tayyor davrlar</button>
@@ -178,7 +178,7 @@ export default function StatRange({ children }: { children?: React.ReactNode }) 
             <Card title="Yoʻnalishlar" hint="Yoʻlovchilar boʻyicha eng katta 15 tasi">{two(res.yon, (k) => <><b>{k}</b><small>{placeName(k)}</small></>, "Yoʻnalish")}</Card>
             <Card title="Kechikish sabablari" hint="Kechikish kodi qoʻyilgan reyslar soni (eng koʻp 10 ta kod)">{tbl(res.sabab, (k) => <><b>{k}</b><small>{dDesc(k)}</small></>, "n", "Kod")}</Card>
           </div>
-          <p className="rng__note">Hisoblangan vaqt: {res.hozir} UTC · {OY_T[+today.slice(5, 7) - 1]} {today.slice(0, 4)}. Joriy davr bugunni oʻz ichiga olsa, raqamlar har 5 daqiqada yangilanadi.</p>
+          <p className="rng__note">Hisoblangan vaqt: {res.hozir} · {OY_T[+today.slice(5, 7) - 1]} {today.slice(0, 4)}. Joriy davr bugunni oʻz ichiga olsa, raqamlar har 5 daqiqada yangilanadi.</p>
         </div>
       ) : null}
 

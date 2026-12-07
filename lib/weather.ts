@@ -14,13 +14,19 @@ export type Weather = {
   temp: number | null; // OpenWeather harorati — stansiya harorati boʻlmasa ishlatiladi
   clouds: number | null; // bulut, %
   rain1h: number | null; // soatlik yogʻin, mm
+  hum: number | null; // namlik, %
+  press: number | null; // bosim, hPa (yer sathida, boʻlmasa dengiz sathida)
+  windS: number | null; // shamol tezligi, m/s
+  windD: number | null; // shamol yoʻnalishi, °
+  vis: number | null; // koʻrinish masofasi, m (OpenWeather koʻpi bilan 10 000 m beradi)
+  at?: string; // oʻlchov vaqti (ISO)
   ok: boolean;
   err?: string;
 };
 
 const CACHE_MS = 10 * 60_000; // ob-havo tez oʻzgarmaydi; 11 aeroport × har 10 daqiqa — bepul limitdan ancha kam
 const TIMEOUT_MS = 10_000;
-const g = globalThis as unknown as { __wx?: { at: number; key: string; data: Weather[] }; __wxP?: Promise<Weather[]> | null };
+const g = globalThis as unknown as { __wx3?: { at: number; key: string; data: Weather[] }; __wxP?: Promise<Weather[]> | null };
 
 // Next.js .env dagi "$" ni buzishi mumkin — kalitni fayldan oʻzimiz oʻqiymiz, boʻlmasa process.env
 function apiKey(): string {
@@ -51,7 +57,7 @@ function condOf(id: number, clouds: number | null): Cond {
 
 async function fetchOne(ap: string, key: string): Promise<Weather> {
   const c = COORDS[ap];
-  const fail = (err: string): Weather => ({ ap, cond: "clouds", day: true, temp: null, clouds: null, rain1h: null, ok: false, err });
+  const fail = (err: string): Weather => ({ ap, cond: "clouds", day: true, temp: null, clouds: null, rain1h: null, hum: null, press: null, windS: null, windD: null, vis: null, ok: false, err });
   if (!c) return fail("koordinata yoʻq");
   const url = "https://api.openweathermap.org/data/2.5/weather?units=metric&lat=" + c[0] + "&lon=" + c[1] + "&appid=" + encodeURIComponent(key);
   try {
@@ -69,6 +75,12 @@ async function fetchOne(ap: string, key: string): Promise<Weather> {
       temp: typeof j.main?.temp === "number" ? j.main.temp : null,
       clouds,
       rain1h: j.rain?.["1h"] ?? j.snow?.["1h"] ?? null,
+      hum: typeof j.main?.humidity === "number" ? j.main.humidity : null,
+      press: typeof j.main?.grnd_level === "number" ? j.main.grnd_level : typeof j.main?.pressure === "number" ? j.main.pressure : null,
+      windS: typeof j.wind?.speed === "number" ? j.wind.speed : null,
+      windD: typeof j.wind?.deg === "number" ? j.wind.deg : null,
+      vis: typeof j.visibility === "number" ? j.visibility : null,
+      at: j.dt ? new Date(j.dt * 1000).toISOString() : undefined,
       ok: true,
     };
   } catch (e: any) {
@@ -81,14 +93,14 @@ export async function getWeather(aps: string[]): Promise<Weather[]> {
   const key = apiKey();
   if (!key || !aps.length) return [];
   const want = [...new Set(aps)].sort().join(",");
-  if (g.__wx && g.__wx.key === want && Date.now() - g.__wx.at < CACHE_MS) return g.__wx.data;
+  if (g.__wx3 && g.__wx3.key === want && Date.now() - g.__wx3.at < CACHE_MS) return g.__wx3.data;
   if (g.__wxP) return g.__wxP;
   g.__wxP = Promise.all(want.split(",").map((a) => fetchOne(a, key)))
     .then((data) => {
       // xato boʻlsa — oldingi yaxshi holatni saqlab qolamiz
-      const prev = g.__wx?.data || [];
+      const prev = g.__wx3?.data || [];
       const merged = data.map((w) => (w.ok ? w : prev.find((p) => p.ap === w.ap && p.ok) || w));
-      g.__wx = { at: Date.now(), key: want, data: merged };
+      g.__wx3 = { at: Date.now(), key: want, data: merged };
       return merged;
     })
     .finally(() => { g.__wxP = null; });

@@ -182,7 +182,7 @@ function Detail(p: { a: Ap; pr: ReturnType<typeof periods>; k: string; unit: str
       </div>
       <p className="uzm__note" style={{ marginTop: 10 }}>
         {pr.daily
-          ? "↗ ↘ — kecha (" + dayLabel(pr.cfrom) + ") " + (pr.gacha ? "soat " + pr.gacha + " UTC gacha" : "butun kun") + " boʻlgan miqdor bilan solishtirish."
+          ? "↗ ↘ — kecha (" + dayLabel(pr.cfrom) + ") " + (pr.gacha ? "soat " + pr.gacha + " gacha" : "butun kun") + " boʻlgan miqdor bilan solishtirish."
           : "↗ ↘ — " + monthName(pr.prev) + (pr.running ? "ning xuddi shu kunlari (1–" + pr.cto.slice(8) + "-sana)" : "") + " bilan solishtirish."}
       </p>
       </>
@@ -266,7 +266,7 @@ function Detail(p: { a: Ap; pr: ReturnType<typeof periods>; k: string; unit: str
           <span className="uzm__badge"><PlaneIcon />{a.code === "ALL" ? "UZ" : a.code}</span>
           <div>
             <h3>{a.code === "ALL" ? "Umumiy — barcha aeroportlar" : AP_FULL[a.code]}</h3>
-            <p>{(a.code === "ALL" ? "Oʻzbekiston" : REG_NAME[AP_REGION[a.code] || ""] || "") + " · " + (pr.daily ? "Bugun, " + dayLabel(pr.to) + " · kecha " + dayLabel(pr.cfrom) + (pr.gacha ? ", " + pr.gacha + " UTC gacha" : "") + " bilan solishtirildi" : monthName(p.ym) + (pr.running ? " · " + pr.to.slice(8) + "." + pr.to.slice(5, 7) + " gacha" : ""))}</p>
+            <p>{(a.code === "ALL" ? "Oʻzbekiston" : REG_NAME[AP_REGION[a.code] || ""] || "") + " · " + (pr.daily ? "Bugun, " + dayLabel(pr.to) + " · kecha " + dayLabel(pr.cfrom) + (pr.gacha ? ", " + pr.gacha + " gacha" : "") + " bilan solishtirildi" : monthName(p.ym) + (pr.running ? " · " + pr.to.slice(8) + "." + pr.to.slice(5, 7) + " gacha" : ""))}</p>
           </div>
         </div>
         {pr.daily ? null : <p className="uzm__compare">Solishtirish: {monthName(pr.prev)}.{pr.running ? " Oyning xuddi shu kunlari." : ""}</p>}

@@ -11,7 +11,7 @@ export default function Yon() {
   const { D, S } = useDash();
   const { placeName, country } = useLookups();
   const selAp = useSelAp();
-  const p = S.davr, dn = davrNom(p), pk = p === "ytd" ? "ytdo" : "d30o"; // oldingi davr: yil boshidan → oʻtgan yil; 30 kun → oldingi 30 kun
+  const p = S.davr === "bugun" ? "d30" : S.davr, dn = davrNom(p), pk = p === "ytd" ? "ytdo" : "d30o"; // oldingi davr: yil boshidan → oʻtgan yil; 30 kun → oldingi 30 kun
 
   const g = useMemo(() => {
     const byB: Record<string, any> = {}, byY: Record<string, any> = {}, byC: Record<string, any> = {}, pairs: Record<string, any> = {};

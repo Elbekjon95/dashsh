@@ -838,3 +838,58 @@ body { background: var(--page); }
   .tel2__wind { grid-column: 1 / -1; }
   .tel2__wgrid > .tel2__row:nth-of-type(2), .tel2__wgrid > .tel2__row:nth-of-type(4) { grid-column: 2; grid-row: auto; }
 }
+
+/* ---- Kechikishlar: Bugun (ob-havo taʼsiri) ---- */
+.kb__ttl { margin: 18px 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--v-muted); }
+.kb__izoh { display: block; max-width: 280px; white-space: normal; line-height: 1.3; }
+.tel2__nost { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: #8a5a00; background: #fff6df; border: 1px solid #f1d58c; }
+.tel2__nost .uzm__ic, .tel2__nost svg { flex: none; color: #d99a00; margin-top: 1px; }
+/* ob-havo belgisi harorat kartasidan chiqib ketmasin: uzun nom (masalan "Переменная облачность") qatorga oʻraladi */
+.tel2__temp { overflow: hidden; }
+.tel2__temp .tel2__top { min-width: 0; }
+.tel2__temp .tel2__top > .tel__ico { flex: none; }
+.tel2__wx { min-width: 0; max-width: calc(100% - 40px); flex: 0 1 auto; }
+.tel2__wx > span { min-width: 0; }
+.tel2__wx b { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+.tel2__wx small { white-space: normal; }
+.tel2__wx .wx { flex: none; }
+
+/* ---- Telemetriya: tuman (koʻrinish < 250 m) — aeroport ishlamayapti ---- */
+.tel2__closed { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: #fff; background: #d92d20; border: 1px solid #b42318; animation: tel-closed-blink 1.2s ease-in-out infinite; }
+.tel2__closed b { display: block; font-size: 13px; font-weight: 800; letter-spacing: .02em; }
+.tel2__closed svg { flex: none; color: #fff; margin-top: 2px; }
+.tel2--closed { box-shadow: 0 0 0 2px #d92d20, 0 0 22px rgba(217, 45, 32, 0.45); animation: tel-closed-glow 1.2s ease-in-out infinite; }
+.tel2__vis { color: var(--v-muted) !important; }
+.tel2__vis.is-bad { color: #d92d20 !important; font-weight: 800 !important; }
+.uzm__pin.tel__pin--closed .uzm__dot { fill: #ef4444 !important; stroke: #fff; animation: tel-closed-dot 0.9s ease-in-out infinite; }
+.tel__alarm { fill: rgba(239, 68, 68, 0.35); stroke: #ef4444; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: tel-alarm 1.2s ease-out infinite; pointer-events: none; }
+.tel__leg-closed { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); animation: tel-closed-dot 0.9s ease-in-out infinite; }
+.wmap__top button.tel__chip--closed { background: #d92d20 !important; border-color: #b42318 !important; color: #fff !important; animation: tel-closed-dot 1.2s ease-in-out infinite; }
+.wmap__top button.tel__chip--closed span { color: rgba(255, 255, 255, 0.85) !important; }
+@keyframes tel-closed-blink { 0%, 100% { background: #d92d20; } 50% { background: #f04438; } }
+@keyframes tel-closed-glow { 0%, 100% { box-shadow: 0 0 0 2px #d92d20, 0 0 10px rgba(217, 45, 32, 0.3); } 50% { box-shadow: 0 0 0 3px #f04438, 0 0 28px rgba(240, 68, 56, 0.6); } }
+@keyframes tel-closed-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes tel-alarm { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tel2__closed, .tel2--closed, .uzm__pin.tel__pin--closed .uzm__dot, .tel__alarm, .tel__leg-closed, .wmap__top button.tel__chip--closed { animation: none; } }
+/* panel bitta oynaga toʻliq sigʻsin: ixcham ob-havo belgisi va kichikroq oraliqlar */
+.tel2__wx { padding: 3px 8px 3px 4px; gap: 5px; }
+.tel2__wx > span { justify-content: center; }
+.tel2__wx b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.tel2__wx .wx { width: 24px; height: 24px; }
+.tel2__wxmeta { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; font-size: 10.5px; font-weight: 650; color: var(--v-teal); line-height: 1.25; }
+.tel2__wxmeta .tel2__vis { color: var(--v-muted); }
+.tel2__wxmeta .tel2__vis.is-bad { color: #d92d20; font-weight: 800; }
+.tel2__temp, .tel2__wind { gap: 4px; }
+.tel2__big { font-size: 24px; }
+.uzm .uzm__detail.tel2 { gap: 5px; }
+.tel2__body { gap: 4px; }
+.tel2__sec { margin-top: 0; }
+.tel2__card { padding: 5px 9px; }
+.tel2__dust { gap: 4px; }
+.tel2__row .tel__txt strong, .tel2__pair strong, .tel2__dust strong, .uzm .tel__tiles .tel__txt strong { font-size: 14.5px; line-height: 1.15; }
+.uzm .tel__tiles { gap: 5px; }
+.uzm .tel__tiles .tel__tile { padding: 3px 9px; gap: 7px; }
+.tel2 .tel__ico { width: 24px; height: 24px; }
+.tel2__row { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; }
+.uzm .tel__tiles .tel__tile { grid-template-columns: 24px minmax(0, 1fr); }
+.tel2__foot { padding-top: 5px; }

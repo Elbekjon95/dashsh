@@ -13,7 +13,7 @@ export default function Avia() {
   const { D, S } = useDash();
   const { akName } = useLookups();
   const selAp = useSelAp();
-  const p = S.davr, dn = davrNom(p);
+  const p = S.davr === "bugun" ? "d30" : S.davr, dn = davrNom(p);
   const [tp, setTp] = useState<string>("all"); // jadval: reys turi boʻyicha
   const rowsAll: any[] = selAp(D.aviakompaniyalar || []);
   // tp: rp muntazam yoʻlovchi, rc muntazam yuk, cp charter yoʻlovchi, cc charter yuk, bz biznes, ot boshqa; eski maʼlumotda (tp yoʻq) hammasi muntazam yoʻlovchi

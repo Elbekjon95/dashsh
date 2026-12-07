@@ -1,0 +1,95 @@
+-- Kechikishlar: BUGUN (UTC kuni) — umumiy koʻrsatkichlar, sabablar va ob-havo taʼsiri
+--   ap   = aeroport kesimida bugungi uchishlar: u (amalda uchgan), k (15 daq+ kechikkan), n/m (kechikkanlar soni va daqiqalari), b (bekor: uchish+qoʻnish)
+--   kod  = bugungi kechikish sabablari (IATA kodi, masʼul xizmat)
+--   wx   = ob-havo sababli kechikkan / bekor qilingan reyslar (IATA 70–79 kodi yoki izohda ob-havo soʻzlari)
+--   div  = zaxira (yondosh) aeroportga qoʻngan reyslar: qoʻngan aeroportdagi "Deleted" qoʻnish yozuvi + shu reysning
+--          shu aeroportdan asl manzilga keyingi uchishi (yoki izohda "запасн")
+--   kun  = 'bugun' yoki 'kecha' (kecha boshlanib, hali tugamagan holatlar bugunga kiradi)
+WITH p AS (SELECT (now() AT TIME ZONE 'UTC') AS hozir, (now() AT TIME ZONE 'UTC')::date AS bugun),
+f AS (
+  SELECT DISTINCT ON (fl.aircompany, fl.number, fl.planned, fl.base_airport, fl.airport, fl.trans_type)
+         fl.id, fl.base_airport AS ap, fl.trans_type AS tt, coalesce(fl.aircompany, '') AS ak, coalesce(fl.number, '') AS nr,
+         coalesce(fl.airport, '') AS a, fl.planned AS sch, fl.estimated AS est, fl.factual AS fct,
+         coalesce(fl.is_canceled, 0) = 1 AS bekor, coalesce(fl.fids_status, '') AS st,
+         coalesce(nullif(trim(fl.delaytl), ''), '-') AS kod,
+         coalesce(nullif(trim(fl.delaytl_service), ''), '-') AS xiz,
+         nullif(trim(regexp_replace(coalesce(fl.delaytl_comm, ''), '[[:space:]]+', ' ', 'g')), '') AS izoh
+    FROM flights fl, p
+   WHERE fl.base_airport IN ('TAS','SKD','UGC','BHK','NMA','FEG','NVI','TMJ','NCU','KSQ','AZN','SRS','COH','OQN','MOK','OMN','AFS','RBZ','IYO')
+     AND coalesce(fl.is_removed, 0) = 0
+     AND upper(coalesce(trim(fl.service_type), '')) <> 'W' -- harbiy reyslar hisobga olinmaydi
+     AND fl.planned >= p.bugun - 1
+     AND fl.planned <  p.bugun + 1
+   ORDER BY fl.aircompany, fl.number, fl.planned, fl.base_airport, fl.airport, fl.trans_type, fl.updated_at DESC NULLS LAST, fl.id DESC
+),
+-- zaxira aeroportga qoʻnganlar
+dv AS (
+  SELECT d.*, n.airport AS manzil, n.planned AS n_sch, n.estimated AS n_est, n.factual AS n_fct, coalesce(n.is_canceled, 0) = 1 AS n_bekor
+    FROM f d
+    CROSS JOIN p
+    LEFT JOIN LATERAL (
+      SELECT x.airport, x.planned, x.estimated, x.factual, x.is_canceled
+        FROM flights x
+       WHERE x.aircompany = d.ak AND x.number = d.nr AND x.trans_type = 1 AND x.base_airport = d.ap
+         AND coalesce(x.is_removed, 0) = 0 AND x.airport <> d.ap
+         AND x.planned BETWEEN d.sch - interval '3 hour' AND d.sch + interval '24 hour'
+       ORDER BY x.planned, x.updated_at DESC NULLS LAST, x.id DESC
+       LIMIT 1
+    ) n ON true
+   WHERE d.tt = 2 AND d.st = 'Deleted' AND d.fct IS NOT NULL AND d.fct <= p.hozir AND NOT d.bekor
+     AND (n.airport IS NOT NULL OR d.izoh ~* 'запасн')
+),
+div AS (
+  SELECT dv.*,
+         CASE WHEN dv.fct::date = p.bugun OR dv.n_fct IS NULL OR dv.n_fct > p.hozir OR dv.n_fct::date = p.bugun THEN 'bugun' ELSE 'kecha' END AS kun,
+         CASE WHEN dv.manzil IS NULL THEN 'nomaʼlum'
+              WHEN dv.n_bekor THEN 'bekor'
+              WHEN dv.n_fct IS NOT NULL AND dv.n_fct <= p.hozir THEN 'uchdi'
+              ELSE 'kutmoqda' END AS holat
+    FROM dv CROSS JOIN p
+),
+-- ob-havo sababli kechikkan / bekor qilinganlar (zaxiraga qoʻnganlardan tashqari)
+wx AS (
+  SELECT f.*,
+         CASE WHEN f.sch::date = p.bugun OR (NOT f.bekor AND (f.fct IS NULL OR f.fct > p.hozir)) THEN 'bugun' ELSE 'kecha' END AS kun,
+         round(extract(epoch FROM coalesce(CASE WHEN f.fct <= p.hozir THEN f.fct END, f.est, CASE WHEN p.hozir > f.sch THEN p.hozir END) - f.sch) / 60) AS kech,
+         (f.fct IS NOT NULL AND f.fct <= p.hozir) AS bajarildi
+    FROM f CROSS JOIN p
+   WHERE f.id NOT IN (SELECT id FROM dv)
+     AND (f.kod ~ '^7[0-9]'
+          OR f.izoh ~* '(туман|погод|метео|видимост|снег|гололед|обледен|ветер|ветр|гроз|пыльн|осадк|ливн|дожд|fog|weather|snow)')
+),
+t AS (
+  SELECT f.*, extract(epoch FROM f.fct - f.sch) / 60 AS kech
+    FROM f CROSS JOIN p
+   WHERE f.sch::date = p.bugun
+)
+SELECT json_build_object(
+  'bugun', (SELECT bugun FROM p),
+  'hozir', (SELECT to_char(hozir, 'YYYY-MM-DD HH24:MI') FROM p),
+  'ap', (SELECT coalesce(json_agg(a ORDER BY a.ap), '[]'::json) FROM (
+           SELECT t.ap,
+                  count(*) FILTER (WHERE t.tt = 1 AND NOT t.bekor AND t.fct <= p.hozir) AS u,
+                  count(*) FILTER (WHERE t.tt = 1 AND NOT t.bekor AND t.fct <= p.hozir AND t.kech > 15) AS k,
+                  count(*) FILTER (WHERE t.tt = 1 AND NOT t.bekor AND t.fct <= p.hozir AND t.kech > 15 AND t.kech < 1440) AS n,
+                  coalesce(round(sum(t.kech) FILTER (WHERE t.tt = 1 AND NOT t.bekor AND t.fct <= p.hozir AND t.kech > 15 AND t.kech < 1440)), 0) AS m,
+                  count(*) FILTER (WHERE t.bekor) AS b,
+                  count(*) FILTER (WHERE NOT t.bekor) AS rej
+             FROM t CROSS JOIN p GROUP BY t.ap) a),
+  'kod', (SELECT coalesce(json_agg(c ORDER BY c.ap, c.kod), '[]'::json) FROM (
+           SELECT t.ap, t.kod, t.xiz, count(*) AS n, coalesce(round(sum(t.kech) FILTER (WHERE t.kech < 1440)), 0) AS m
+             FROM t CROSS JOIN p
+            WHERE t.tt = 1 AND NOT t.bekor AND t.fct <= p.hozir AND t.kech > 15
+            GROUP BY t.ap, t.kod, t.xiz) c),
+  'wx', (SELECT coalesce(json_agg(w ORDER BY w.kun DESC, w.sch), '[]'::json) FROM (
+           SELECT wx.kun, wx.ap, wx.tt, wx.ak, wx.nr, wx.a, wx.kod, wx.xiz, wx.izoh, wx.bekor, wx.bajarildi, wx.kech,
+                  to_char(wx.sch, 'YYYY-MM-DD HH24:MI') AS sch, to_char(wx.est, 'YYYY-MM-DD HH24:MI') AS est,
+                  CASE WHEN wx.bajarildi THEN to_char(wx.fct, 'YYYY-MM-DD HH24:MI') END AS fct
+             FROM wx) w),
+  'div', (SELECT coalesce(json_agg(d ORDER BY d.kun DESC, d.fct), '[]'::json) FROM (
+           SELECT div.kun, div.ap AS qondi, div.a AS qayerdan, div.manzil, div.ak, div.nr, div.izoh, div.holat,
+                  to_char(div.fct, 'YYYY-MM-DD HH24:MI') AS fct,
+                  to_char(div.n_sch, 'YYYY-MM-DD HH24:MI') AS n_sch, to_char(div.n_est, 'YYYY-MM-DD HH24:MI') AS n_est,
+                  to_char(div.n_fct, 'YYYY-MM-DD HH24:MI') AS n_fct
+             FROM div) d)
+)

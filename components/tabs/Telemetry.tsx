@@ -196,7 +196,7 @@ function ParamTile({ p }: { p: Param }) {
 
 // ---------------------------------------------------------------- ob-havo (OpenWeather)
 type Cond = "clear" | "partly" | "clouds" | "drizzle" | "rain" | "thunder" | "snow" | "fog";
-type Wx = { ap: string; cond: Cond; day: boolean; temp: number | null; clouds: number | null; rain1h: number | null; ok: boolean; err?: string };
+type Wx = { ap: string; cond: Cond; day: boolean; temp: number | null; clouds: number | null; rain1h: number | null; hum?: number | null; press?: number | null; windS?: number | null; windD?: number | null; vis?: number | null; at?: string; ok: boolean; err?: string };
 const COND_NAME: Record<Cond, [string, string]> = { // [kunduz, kechasi]
   clear: ["Quyoshli", "Ochiq osmon"], partly: ["Qisman bulutli", "Qisman bulutli"], clouds: ["Bulutli", "Bulutli"],
   drizzle: ["Mayda yomgʻir", "Mayda yomgʻir"], rain: ["Yomgʻir", "Yomgʻir"], thunder: ["Momaqaldiroq", "Momaqaldiroq"],
@@ -231,7 +231,32 @@ function WxIcon({ w, size = 40 }: { w: Wx; size?: number }) {
   return <svg className={"wx wx--" + c + (night ? " wx--night" : "")} width={size} height={size} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ overflow: "visible" }}>{body}</svg>;
 }
 
+// Tuman: koʻrinish 250 m dan past boʻlsa — aeroport ishlamayapti deb belgilanadi.
+// Manba ustuvorligi: 1) stansiya API (koʻrinish datchigi boʻlsa), 2) OpenWeather.
+const FOG_MIN = 250;
+const VIS_KEYS = ["VIS", "VISIBILITY", "MOR"];
+function visOf(st: Station[], wx?: Wx): { v: number | null; src: "st" | "wx" | null } {
+  for (const s of st) {
+    if (!s.ok || s.stale) continue;
+    const p = s.params.find((x) => VIS_KEYS.includes(x.key.toUpperCase()));
+    if (p && p.value != null) return { v: /km/i.test(p.unit) ? p.value * 1000 : p.value, src: "st" };
+  }
+  return wx && wx.ok && wx.vis != null ? { v: wx.vis, src: "wx" } : { v: null, src: null };
+}
+const visTxt = (v: number) => (v >= 1000 ? fmt(v / 1000, v % 1000 ? 1 : 0) + " km" : Math.round(v) + " m");
+
 // ob-havo kartochkasi (harorat kartasi ichida): jonli ikonka + holat + yogʻin
+// harorat ostidagi qisqa qator: yogʻin yoki bulut · koʻrinish
+function WxMeta({ w }: { w?: Wx }) {
+  if (!w || !w.ok) return null;
+  return (
+    <span className="tel2__wxmeta">
+      {w.rain1h ? <span>{fmt(w.rain1h, 1)} mm/soat</span> : w.clouds != null ? <span>bulut {w.clouds}%</span> : null}
+      {w.vis != null ? <span className={w.vis < FOG_MIN ? "tel2__vis is-bad" : "tel2__vis"}>koʻrinish {visTxt(w.vis)}</span> : null}
+    </span>
+  );
+}
+
 function WxChip({ w }: { w?: Wx }) {
   if (!w || !w.ok) return null;
   return (
@@ -239,7 +264,6 @@ function WxChip({ w }: { w?: Wx }) {
       <WxIcon w={w} size={28} />
       <span>
         <b>{COND_NAME[w.cond][w.day ? 0 : 1]}</b>
-        {w.rain1h ? <small>{fmt(w.rain1h, 1)} mm/soat</small> : w.clouds != null ? <small>bulut {w.clouds}%</small> : null}
       </span>
     </span>
   );
@@ -270,7 +294,23 @@ function DustCard({ p }: { p: Param }) {
 
 function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Station[]; wx?: Wx; onEnter: () => void; onLeave: () => void; nav: ReactNode }) {
   const s = st[0];
-  const params = (s?.params || []).slice().sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99));
+  // stansiyadan maʼlumot boʻlmasa — ob-havo koʻrsatkichlari OpenWeather dan
+  const fromWx = !(s && s.ok) && !!(wx && wx.ok);
+  const wxParams: Param[] = fromWx && wx ? [
+    { key: "TEMP", value: wx.temp, unit: "°C" }, { key: "HUM", value: wx.hum ?? null, unit: "%RH" }, { key: "PRESS", value: wx.press ?? null, unit: "hPa" },
+    { key: "WIND_S", value: wx.windS ?? null, unit: "m/s" }, { key: "WIND_D", value: wx.windD ?? null, unit: "°" },
+  ] : [];
+  // manba ustuvorligi: stansiya koʻrsatkichi bor boʻlsa — u; yoʻq boʻlsa — OpenWeather
+  const wxFill: Param[] = wx && wx.ok ? [
+    { key: "TEMP", value: wx.temp, unit: "°C" }, { key: "HUM", value: wx.hum ?? null, unit: "%RH" }, { key: "PRESS", value: wx.press ?? null, unit: "hPa" },
+    { key: "WIND_S", value: wx.windS ?? null, unit: "m/s" }, { key: "WIND_D", value: wx.windD ?? null, unit: "°" },
+  ] : [];
+  const base = fromWx ? wxParams : s?.params || [];
+  // har bir koʻrsatkich uchun: stansiya qiymati (null boʻlmasa), aks holda OpenWeather qiymati
+  const merged: Param[] = base.map((p) => (p.value != null || fromWx ? p : wxFill.find((f) => f.key === p.key && f.value != null) || p));
+  if (!fromWx) wxFill.forEach((f) => { if (f.value != null && !merged.some((m) => m.key === f.key)) merged.push(f); });
+  const vis = visOf(st, wx), closed = vis.v != null && vis.v < FOG_MIN;
+  const params = merged.slice().sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99));
   const P = (k: string) => params.find((p) => p.key === k);
   const temp = P("TEMP"), hum = P("HUM"), press = P("PRESS"), ws = P("WIND_S"), wd = P("WIND_D");
   const dust = params.filter((p) => META[p.key]?.g === "d");
@@ -287,7 +327,7 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
   ) : null;
   const sec = (g: "w" | "d" | "g") => { const x = GROUPS.find((y) => y.g === g)!; return <div className="vg__float-title uzm__ttl tel2__sec"><span className="tel-a-bob">{TI[x.ic]}</span>{x.t}</div>; };
   return (
-    <div className="vg__float uzm__detail tel2" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div className={"vg__float uzm__detail tel2" + (closed ? " tel2--closed" : "")} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <div className="uzm__detail-head tel2__head">
         <div className="uzm__detail-name">
           <span className="uzm__badge">{ICONS.activity}{code}</span>
@@ -303,12 +343,14 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
           {nav}
         </div>
       </div>
-      {!s ? (
+      {!fromWx && !s ? (
         <div className="vg__none">Bu aeroportda telemetriya stansiyasi ulanmagan</div>
-      ) : !s.ok ? (
+      ) : !fromWx && !s.ok ? (
         <div className="vg__none">Stansiyadan maʼlumot kelmadi: {s.err}</div>
       ) : (
         <div className="tel2__body">
+          {closed && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
+          {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda telemetriya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
           {sec("w")}
           <div className="tel2__wgrid">
             <div className="tel2__card tel2__temp">
@@ -319,6 +361,7 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
               <div className="tel2__bottom">
                 <span className="tel__lbl">{META.TEMP.l}</span>
                 <strong className="tel2__big">{fmt(t, 1)}<small> °C</small></strong>
+                <WxMeta w={wx} />
               </div>
             </div>
             {small(hum)}
@@ -342,6 +385,11 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
         <div className="tel2__foot">
           <span>{"Oʻlchov vaqti: " + (s.ts || "—") + (s.got ? " · Maʼlumot olingan: " + hm(s.got) : "")}</span>
           <b title={[s.org, s.address].filter(Boolean).join(" · ")}>{s.org}</b>
+        </div>
+      ) : fromWx && wx ? (
+        <div className="tel2__foot">
+          <span>{"Ob-havo maʼlumoti: OpenWeather" + (wx.at ? " · oʻlchov vaqti: " + hm(wx.at) : "")}</span>
+          <b>{AP_FULL[code] || code}</b>
         </div>
       ) : <p className="uzm__note">Maʼlumot har daqiqada yangilanadi.</p>}
     </div>
@@ -382,6 +430,7 @@ export default function Telemetry() {
   }, [data]);
   const withSt = AP_LIST.filter((a) => byAp[a] && COORDS[a]);
   const live = withSt.filter((a) => byAp[a].some((s) => s.ok));
+  const closedAp = useMemo(() => new Set(withSt.filter((a) => { const v = visOf(byAp[a] || [], wxOf[a]).v; return v != null && v < FOG_MIN; })), [withSt, byAp, wxOf]);
   const unmapped = (data?.stations || []).filter((s) => !s.ap).length;
   const eff = code && withSt.includes(code) ? code : withSt[0] || "";
   const pickedReg = AP_REGION[eff];
@@ -448,23 +497,24 @@ export default function Telemetry() {
                 const lx = side === "left" ? p[0] - r - 6 : side === "right" ? p[0] + r + 6 : p[0];
                 const ly = side === "up" ? p[1] - r - 18 : side === "down" ? p[1] + r + 14 : p[1] - 2;
                 return (
-                  <g key={a} className={"uzm__pin" + (on ? " on" : "")} onClick={() => pick(a)}>
+                  <g key={a} className={"uzm__pin" + (on ? " on" : "") + (closedAp.has(a) ? " tel__pin--closed" : "")} onClick={() => pick(a)}>
+                    {closedAp.has(a) ? <circle cx={p[0]} cy={p[1]} r={r + 6} className="tel__alarm" /> : null}
                     {on ? <circle cx={p[0]} cy={p[1]} r={r + 7} className="uzm__ring" /> : null}
                     {fresh ? <circle cx={p[0]} cy={p[1]} r={r + 4} className="tel__pulse" /> : null}
                     <circle cx={p[0]} cy={p[1]} r={r} className={"uzm__dot" + (has && !ok ? " tel__dot--err" : ok && !fresh ? " tel__dot--stale" : "")} />
                     <text x={lx} y={ly} textAnchor={side === "left" ? "end" : side === "right" ? "start" : "middle"} className="uzm__code">{a}</text>
                     {wxOf[a] ? <svg x={p[0] - 13} y={side === "up" ? p[1] + r + 4 : p[1] - r - 30} width="26" height="26" viewBox="0 0 24 24" overflow="visible" className="tel__mapwx"><WxIcon w={wxOf[a]} size={24} /></svg> : null}
-                    <title>{(AP_FULL[a] || a) + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan")}</title>
+                    <title>{(AP_FULL[a] || a) + (closedAp.has(a) ? " — ISHLAMAYAPTI: tuman, koʻrinish 250 m dan past" : "") + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan")}</title>
                   </g>
                 );
               })}
             </svg>
-            <div className="uzm__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span></div>
+            <div className="uzm__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman)</span></div>
           </div>
           <ul className="wmap__top">
             {withSt.map((a) => (
               <li key={a}>
-                <button className={a === eff ? "on" : ""} title={AP_FULL[a] || a} onClick={() => pick(a)}>
+                <button className={(a === eff ? "on" : "") + (closedAp.has(a) ? " tel__chip--closed" : "")} title={(AP_FULL[a] || a) + (closedAp.has(a) ? " — ishlamayapti (tuman)" : "")} onClick={() => pick(a)}>
                   <b>{a}</b><span>{AP_FULL[a]}</span>
                 </button>
               </li>
