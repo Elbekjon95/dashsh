@@ -5,8 +5,21 @@
 import { N, P, sum } from "@/lib/format";
 import { TipRow, dGroup, useDash, useLookups } from "@/lib/dash";
 import { Card, DataTable, Rank, Row, Stats, type RankItem } from "../charts";
+import { useLang } from "../I18n";
 
 const hm = (s?: string | null, bugun?: string) => (!s ? "—" : s.slice(0, 10) === bugun ? s.slice(11, 16) : s.slice(8, 10) + "." + s.slice(5, 7) + " " + s.slice(11, 16));
+
+// Davomiylik: 45 daq · 6 soat 20 daq · 1 kun 35 daq (birliklar tanlangan tilda; lugʻat orqali emas — "4 час" xatosi chiqmasin)
+const UNIT = { uz: ["kun", "soat", "daq"], ru: ["д", "ч", "мин"], en: ["d", "h", "min"] } as const;
+export function Dur({ m }: { m: number }) {
+  const [d, h, mi] = UNIT[useLang()];
+  const t = Math.round(m), dd = Math.floor(t / 1440), hh = Math.floor((t % 1440) / 60), mm = t % 60;
+  const p: string[] = [];
+  if (dd) p.push(dd + " " + d);
+  if (hh) p.push(hh + " " + h);
+  if (mm || !p.length) p.push(mm + " " + mi);
+  return <span className="kb__dur">{p.join(" ")}</span>;
+}
 
 export default function KechBugun() {
   const { D, S } = useDash();
@@ -23,15 +36,16 @@ export default function KechBugun() {
   const divAll: any[] = (K.div || []).filter((r: any) => one(r.qondi) || one(r.manzil || ""));
   const wx = wxAll.filter((r) => r.kun === "bugun"), div = divAll.filter((r) => r.kun === "bugun");
   const wxK = wx.filter((r) => !r.bekor), wxB = wx.filter((r) => r.bekor);
-  const kutm = div.filter((r) => r.holat === "kutmoqda");
+  const divT = div; // bazadan topilgan barcha zaxiraga qoʻnishlar (chet el aeroportlariga qoʻnganlar bazada yoʻq)
+  const kutm = divT.filter((r) => r.holat === "kutmoqda"), yetdi = divT.filter((r) => r.holat === "yetdi").length;
   const kecha = { wx: wxAll.filter((r) => r.kun === "kecha").length, div: divAll.filter((r) => r.kun === "kecha").length };
 
   // zaxira aeroportlar boʻyicha: qaysi aeroportda nechta
   const byAlt: Record<string, number> = {};
-  div.forEach((r) => { byAlt[r.qondi] = (byAlt[r.qondi] || 0) + 1; });
+  divT.forEach((r) => { byAlt[r.qondi] = (byAlt[r.qondi] || 0) + 1; });
   const altTxt = Object.keys(byAlt).sort((x, y) => byAlt[y] - byAlt[x]).map((a) => a + " — " + byAlt[a]).join(" · ");
   const byDest: Record<string, number> = {};
-  div.forEach((r) => { if (r.manzil) byDest[r.manzil] = (byDest[r.manzil] || 0) + 1; });
+  kutm.forEach((r) => { if (r.manzil) byDest[r.manzil] = (byDest[r.manzil] || 0) + 1; });
   const destTxt = Object.keys(byDest).sort((x, y) => byDest[y] - byDest[x]).map((a) => placeName(a) + " (" + a + ")").join(", ");
 
   // bugungi kechikish sabablari (guruhlar)
@@ -53,11 +67,12 @@ export default function KechBugun() {
   const place = (c: string) => <><b>{c || "—"}</b><small>{c ? placeName(c) : ""}</small></>;
   const holat = (r: any) => {
     if (r.holat === "bekor") return <span className="vg__st bek">Davomi bekor qilindi</span>;
-    if (r.holat === "uchdi") return <><span className="vg__st baj">Manzilga uchdi</span><small>{hm(r.n_fct, bugun)}</small></>;
+    if (r.holat === "yetdi") return <><span className="vg__st baj">Manzilga yetib keldi</span><small>{hm(r.m_fct, bugun)}</small></>;
+    if (r.holat === "uchdi") return <><span className="vg__st kech">Manzilga uchdi</span><small>{"uchdi: " + hm(r.n_fct, bugun)}</small></>;
     if (r.holat === "kutmoqda") return <><span className="vg__st kech">Zaxirada kutmoqda</span><small>{"uchish: " + hm(r.n_est || r.n_sch, bugun)}</small></>;
-    return <span className="vg__st">Nomaʼlum</span>;
+    return <span className="vg__st">Davomi bazada yoʻq</span>;
   };
-  const kechTxt = (r: any) => (r.bekor ? <span className="vg__st bek">Bekor qilindi</span> : r.kech > 0 ? N(r.kech) + " daq" : "—");
+  const kechTxt = (r: any) => (r.bekor ? <span className="vg__st bek">Bekor qilindi</span> : r.kech > 0 ? <Dur m={r.kech} /> : "—");
 
   return (
     <>
@@ -72,18 +87,18 @@ export default function KechBugun() {
       <Stats list={[
         { l: "Ob-havo sababli kechikkan", v: N(wxK.length), s: "IATA 70–79 kodi yoki izohda ob-havo · kecha: " + N(kecha.wx) },
         { l: "Ob-havo sababli bekor qilingan", v: N(wxB.length), s: "uchish va qoʻnish" },
-        { l: "Zaxira aeroportga yoʻnaltirilgan", v: N(div.length), s: altTxt ? "qoʻngan joyi: " + altTxt : "bugun yoʻnaltirilgan reys yoʻq" },
-        { l: "Hali zaxirada kutmoqda", v: N(kutm.length), s: destTxt ? "asl manzil: " + destTxt : "asl manzilga yetib bormaganlar" },
+        { l: "Zaxira aeroportga yoʻnaltirilgan", v: N(divT.length), s: (altTxt ? "qoʻngan joyi: " + altTxt : "bugun yoʻnaltirilgan reys yoʻq") },
+        { l: "Hali zaxirada kutmoqda", v: N(kutm.length), s: (destTxt ? "asl manzil: " + destTxt + " · " : "") + "manzilga yetib kelgan: " + N(yetdi) },
       ]} />
 
-      <Card title="Zaxira (yondosh) aeroportlarga yoʻnaltirilgan reyslar" hint="Asl manzil aeroportida ob-havo sababli qoʻna olmay, boshqa aeroportga qoʻngan reyslar · kecha kechqurun boshlanib, hali tugamaganlari ham kiradi">
+      <Card title="Zaxira (yondosh) aeroportlarga yoʻnaltirilgan reyslar">
         {div.length ? (
           <DataTable scroll rows={div} cols={[
             { h: "Reys raqami", f: reys },
             { h: "Qayerdan", f: (r) => place(r.qayerdan) },
             { h: "Asl manzil", f: (r) => place(r.manzil) },
             { h: "Qoʻngan aeroport", f: (r) => place(r.qondi) },
-            { h: "Qoʻngan vaqti", n: true, f: (r) => hm(r.fct, bugun) },
+            { h: "Qoʻngan vaqti", n: true, f: (r) => (r.fct ? hm(r.fct, bugun) : <small>qayd etilmagan</small>) },
             { h: "Holati", f: holat },
             { h: "Izoh", f: (r) => <small className="kb__izoh">{r.izoh || ""}</small> },
           ]} />
@@ -116,7 +131,7 @@ export default function KechBugun() {
             { h: "Oʻz vaqtida", n: true, f: (r) => (r.u ? P(1 - r.k / r.u) : "—") },
             { h: "Bekor", n: true, f: (r) => N(r.b) },
             { h: "Ob-havo", n: true, f: (r) => N(wx.filter((w) => w.ap === r.ap).length) },
-            { h: "Zaxiraga qoʻngan", n: true, f: (r) => N(div.filter((d) => d.qondi === r.ap).length) },
+            { h: "Zaxiraga qoʻngan", n: true, f: (r) => N(divT.filter((d) => d.qondi === r.ap).length) },
           ]} />
         </Card>
       </Row>

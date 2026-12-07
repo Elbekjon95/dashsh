@@ -2,8 +2,13 @@
 --   ap   = aeroport kesimida bugungi uchishlar: u (amalda uchgan), k (15 daq+ kechikkan), n/m (kechikkanlar soni va daqiqalari), b (bekor: uchish+qoʻnish)
 --   kod  = bugungi kechikish sabablari (IATA kodi, masʼul xizmat)
 --   wx   = ob-havo sababli kechikkan / bekor qilingan reyslar (IATA 70–79 kodi yoki izohda ob-havo soʻzlari)
---   div  = zaxira (yondosh) aeroportga qoʻngan reyslar: qoʻngan aeroportdagi "Deleted" qoʻnish yozuvi + shu reysning
---          shu aeroportdan asl manzilga keyingi uchishi (yoki izohda "запасн")
+--   div  = zaxira (yondosh) aeroportga qoʻngan reyslar: shu reys bu aeroportga shu yoʻnalishdan odatda kelmaydi
+--          (±30 kun ichida boshqa kunlarda bunday qoʻnish yozuvi yoʻq) va
+--          shu aeroportdan boshqa aeroportga (asl manzilga) keyingi uchishi bor; yoki qoʻnish yozuvi "Deleted" boʻlib,
+--          keyingi uchish hali kiritilmagan. Qoʻnish holati ("Deleted" yoki boʻsh) va vaqti boʻlmasa ham kiradi.
+--          Chet el aeroportlariga yoʻnaltirilganlar bazada yoʻq — ular koʻrinmaydi.
+--          tasdiq = zaxirada qoʻnish, zaxiradan uchish yoki manzilga yetib kelish vaqti bazada bor.
+--          m_fct = asl manzilga yetib kelgan vaqti (manzil aeroportidagi qoʻnish yozuvi)
 --   kun  = 'bugun' yoki 'kecha' (kecha boshlanib, hali tugamagan holatlar bugunga kiradi)
 WITH p AS (SELECT (now() AT TIME ZONE 'UTC') AS hozir, (now() AT TIME ZONE 'UTC')::date AS bugun),
 f AS (
@@ -23,27 +28,42 @@ f AS (
    ORDER BY fl.aircompany, fl.number, fl.planned, fl.base_airport, fl.airport, fl.trans_type, fl.updated_at DESC NULLS LAST, fl.id DESC
 ),
 -- zaxira aeroportga qoʻnganlar
-dv AS (
-  SELECT d.*, n.airport AS manzil, n.planned AS n_sch, n.estimated AS n_est, n.factual AS n_fct, coalesce(n.is_canceled, 0) = 1 AS n_bekor
+dv0 AS MATERIALIZED (
+  -- n = shu reysning zaxiradan keyingi uchishi, m = uning asl manzilga qoʻnishi (ikkalasi ham f ichidan)
+  SELECT DISTINCT ON (d.id) d.*, n.a AS manzil, n.sch AS n_sch, n.est AS n_est, n.fct AS n_fct, coalesce(n.bekor, false) AS n_bekor,
+         (d.fct IS NOT NULL OR n.fct IS NOT NULL OR m.fct IS NOT NULL) AS tasdiq,
+         m.fct AS m_fct, m.est AS m_est
     FROM f d
     CROSS JOIN p
-    LEFT JOIN LATERAL (
-      SELECT x.airport, x.planned, x.estimated, x.factual, x.is_canceled
-        FROM flights x
-       WHERE x.aircompany = d.ak AND x.number = d.nr AND x.trans_type = 1 AND x.base_airport = d.ap
-         AND coalesce(x.is_removed, 0) = 0 AND x.airport <> d.ap
-         AND x.planned BETWEEN d.sch - interval '3 hour' AND d.sch + interval '24 hour'
-       ORDER BY x.planned, x.updated_at DESC NULLS LAST, x.id DESC
-       LIMIT 1
-    ) n ON true
-   WHERE d.tt = 2 AND d.st = 'Deleted' AND d.fct IS NOT NULL AND d.fct <= p.hozir AND NOT d.bekor
-     AND (n.airport IS NOT NULL OR d.izoh ~* 'запасн')
+    LEFT JOIN f n ON n.ak = d.ak AND n.nr = d.nr AND n.tt = 1 AND n.ap = d.ap AND n.a <> d.ap AND n.a <> d.a
+                 AND n.a IN ('TAS','SKD','UGC','BHK','NMA','FEG','NVI','TMJ','NCU','KSQ','AZN','SRS','COH','OQN','MOK','OMN','AFS','RBZ','IYO')
+                 AND n.sch BETWEEN d.sch - interval '3 hour' AND d.sch + interval '24 hour'
+    LEFT JOIN f m ON m.ak = d.ak AND m.nr = d.nr AND m.tt = 2 AND m.ap = n.a AND m.a = d.ap
+                 AND m.sch BETWEEN n.sch - interval '3 hour' AND n.sch + interval '12 hour'
+   WHERE d.tt = 2 AND NOT d.bekor AND d.sch <= p.hozir AND (d.fct IS NULL OR d.fct <= p.hozir)
+     AND d.a <> d.ap
+     -- davomi bizning aeroportlardan biriga (asl manzil) — chet elga davom etgan texnik qoʻnishlar kirmaydi;
+     -- "Deleted" boʻlib, davomi hali kiritilmaganlar ham kiradi
+     AND (n.id IS NOT NULL OR d.st = 'Deleted')
+   ORDER BY d.id, n.sch, m.fct NULLS LAST
+),
+dv AS (
+  SELECT d.* FROM dv0 d
+   WHERE (d.manzil IS NOT NULL OR NOT EXISTS (SELECT 1 FROM f o WHERE o.ak = d.ak AND o.nr = d.nr AND o.tt = 1 AND o.ap = d.ap AND o.sch BETWEEN d.sch - interval '3 hour' AND d.sch + interval '24 hour'))
+   -- odatiy yoʻnalish emas: shu reys shu aeroportga shu joydan boshqa kunlarda kelmagan
+     AND NOT EXISTS (
+       SELECT 1 FROM flights h
+        WHERE h.aircompany = d.ak AND h.number = d.nr AND h.trans_type = 2 AND h.base_airport = d.ap AND h.airport = d.a
+          AND coalesce(h.is_removed, 0) = 0 AND coalesce(h.is_canceled, 0) = 0
+          AND h.planned BETWEEN d.sch - interval '30 day' AND d.sch + interval '30 day'
+          AND abs(extract(epoch FROM h.planned - d.sch)) > 20 * 3600)
 ),
 div AS (
   SELECT dv.*,
          CASE WHEN dv.fct::date = p.bugun OR dv.n_fct IS NULL OR dv.n_fct > p.hozir OR dv.n_fct::date = p.bugun THEN 'bugun' ELSE 'kecha' END AS kun,
          CASE WHEN dv.manzil IS NULL THEN 'nomaʼlum'
               WHEN dv.n_bekor THEN 'bekor'
+              WHEN dv.m_fct IS NOT NULL AND dv.m_fct <= p.hozir THEN 'yetdi'
               WHEN dv.n_fct IS NOT NULL AND dv.n_fct <= p.hozir THEN 'uchdi'
               ELSE 'kutmoqda' END AS holat
     FROM dv CROSS JOIN p
@@ -86,8 +106,10 @@ SELECT json_build_object(
                   to_char(wx.sch, 'YYYY-MM-DD HH24:MI') AS sch, to_char(wx.est, 'YYYY-MM-DD HH24:MI') AS est,
                   CASE WHEN wx.bajarildi THEN to_char(wx.fct, 'YYYY-MM-DD HH24:MI') END AS fct
              FROM wx) w),
-  'div', (SELECT coalesce(json_agg(d ORDER BY d.kun DESC, d.fct), '[]'::json) FROM (
-           SELECT div.kun, div.ap AS qondi, div.a AS qayerdan, div.manzil, div.ak, div.nr, div.izoh, div.holat,
+  'div', (SELECT coalesce(json_agg(d ORDER BY d.kun DESC, d.tasdiq DESC, coalesce(d.fct, d.sch)), '[]'::json) FROM (
+           SELECT div.kun, div.ap AS qondi, div.a AS qayerdan, div.manzil, div.ak, div.nr, div.izoh, div.holat, div.tasdiq,
+                  to_char(div.sch, 'YYYY-MM-DD HH24:MI') AS sch,
+                  to_char(div.m_fct, 'YYYY-MM-DD HH24:MI') AS m_fct, to_char(div.m_est, 'YYYY-MM-DD HH24:MI') AS m_est,
                   to_char(div.fct, 'YYYY-MM-DD HH24:MI') AS fct,
                   to_char(div.n_sch, 'YYYY-MM-DD HH24:MI') AS n_sch, to_char(div.n_est, 'YYYY-MM-DD HH24:MI') AS n_est,
                   to_char(div.n_fct, 'YYYY-MM-DD HH24:MI') AS n_fct

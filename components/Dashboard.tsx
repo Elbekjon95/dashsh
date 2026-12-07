@@ -19,7 +19,7 @@ const TABS: { id: string; t: string; C: () => ReactNode }[] = [
   { id: "kechikish", t: "Kechikishlar", C: Kechikish },
   { id: "avia", t: "Aviakompaniyalar", C: Avia },
   { id: "yon", t: "Yoʻnalishlar", C: Yon },
-  { id: "tele", t: "Telemetriya", C: Telemetry },
+  { id: "tele", t: "Meteorologiya", C: Telemetry },
 ];
 const DAVR_TABS = ["kechikish", "avia", "yon"];
 const LS_KEY = "dash.s3";

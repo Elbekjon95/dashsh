@@ -51,6 +51,13 @@ const TI: Record<string, ReactNode> = {
   dot: <Ic><circle cx="12" cy="12" r="3" /></Ic>,
 };
 
+// aeroportlarning rasmiy nomi (stansiyalar tashkilot nomini turli tilda yuboradi — bir xil koʻrinishi uchun; tarjimasi lugʻatda)
+const AP_OFC: Record<string, string> = {
+  TAS: "Islom Karimov nomidagi Toshkent xalqaro aeroporti", SKD: "Samarqand xalqaro aeroporti", BHK: "Buxoro xalqaro aeroporti",
+  UGC: "Urganch xalqaro aeroporti", NMA: "Namangan xalqaro aeroporti", FEG: "Fargʻona xalqaro aeroporti", NVI: "Navoiy xalqaro aeroporti",
+  TMJ: "Termiz xalqaro aeroporti", NCU: "Nukus xalqaro aeroporti", KSQ: "Qarshi xalqaro aeroporti", AZN: "Andijon xalqaro aeroporti",
+};
+
 // koʻrsatkich nomi, ikonkasi, guruhi va kasr xonalari
 const META: Record<string, { l: string; ic: string; g: "w" | "d" | "g"; d: number }> = {
   TEMP: { l: "Harorat", ic: "thermo", g: "w", d: 1 },
@@ -344,13 +351,13 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
         </div>
       </div>
       {!fromWx && !s ? (
-        <div className="vg__none">Bu aeroportda telemetriya stansiyasi ulanmagan</div>
+        <div className="vg__none">Bu aeroportda meteorologiya stansiyasi ulanmagan</div>
       ) : !fromWx && !s.ok ? (
         <div className="vg__none">Stansiyadan maʼlumot kelmadi: {s.err}</div>
       ) : (
         <div className="tel2__body">
           {closed && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
-          {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda telemetriya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
+          {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda meteorologiya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
           {sec("w")}
           <div className="tel2__wgrid">
             <div className="tel2__card tel2__temp">
@@ -384,12 +391,12 @@ function Panel({ code, st, wx, onEnter, onLeave, nav }: { code: string; st: Stat
       {s && s.ok ? (
         <div className="tel2__foot">
           <span>{"Oʻlchov vaqti: " + (s.ts || "—") + (s.got ? " · Maʼlumot olingan: " + hm(s.got) : "")}</span>
-          <b title={[s.org, s.address].filter(Boolean).join(" · ")}>{s.org}</b>
+          <b title={[s.org, s.address].filter(Boolean).join(" · ")}>{AP_OFC[code] || s.org}</b>
         </div>
       ) : fromWx && wx ? (
         <div className="tel2__foot">
           <span>{"Ob-havo maʼlumoti: OpenWeather" + (wx.at ? " · oʻlchov vaqti: " + hm(wx.at) : "")}</span>
-          <b>{AP_FULL[code] || code}</b>
+          <b>{AP_OFC[code] || AP_FULL[code] || code}</b>
         </div>
       ) : <p className="uzm__note">Maʼlumot har daqiqada yangilanadi.</p>}
     </div>
@@ -457,7 +464,7 @@ export default function Telemetry() {
       <header className="vg__card-head">
         <div>
           <h2 className="vg__title">
-            Telemetriya — havo sifati
+            Meteorologiya — havo sifati
             <span className="vg__badge vg__badge--dark">{data ? live.length + " ta stansiya, " + withSt.length + " ta aeroport" : "yuklanmoqda…"}</span>
           </h2>
           <p className="vg__hint">Aeroportlardagi ekologik monitoring stansiyalari: ob-havo, chang va gazlar. Maʼlumot har daqiqada yangilanadi.</p>
@@ -471,7 +478,7 @@ export default function Telemetry() {
         </button>
       </div>
       {err ? <p className="rng__err" style={{ margin: "0 0 10px" }}>{err}</p> : null}
-      {data && !data.configured ? <div className="vg__none">Telemetriya stansiyalari sozlanmagan (.env.local da TELEMETRIYA_* manzillari yoʻq).</div> : null}
+      {data && !data.configured ? <div className="vg__none">Meteorologiya stansiyalari sozlanmagan (.env.local da TELEMETRIYA_* manzillari yoʻq).</div> : null}
       <div className="uzm__body">
         <div className="uzm__mapcol">
           <div className="uzm__stage">
