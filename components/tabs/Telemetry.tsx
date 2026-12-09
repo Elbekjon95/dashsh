@@ -1,13 +1,15 @@
 "use client";
 // Telemetriya: aeroportlardagi ekologik monitoring (havo sifati) stansiyalari — Oʻzbekiston xaritasida.
 // Maʼlumot /api/telemetry dan (server stansiyalarga oʻzi murojaat qiladi; manzillar brauzerga chiqmaydi).
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { AP_FULL, AP_LIST, COORDS, REG_NAME, REG_SHORT } from "@/lib/static";
-import { ChevL, ChevR, PauseIcon, PlayIcon, apHolatlari, useDash, type ApHolat } from "@/lib/dash";
+import { ChevL, ChevR, apHolatlari, useDash, type ApHolat } from "@/lib/dash";
 import { AP_REGION, NAMED, UZ_PATHS, uzProject } from "@/lib/uzcalc";
 import { ICONS } from "../UzMap";
 
 type Param = { key: string; value: number | null; unit: string };
+// havo sifati — OpenWeather modeli (stansiya ishlamaganda; taxminiy)
+type Air = { ap: string; at?: string; params: Param[]; ok: boolean };
 type Station = { ap: string | null; name: string; org: string; address?: string; kind: string; ts: string; params: Param[]; ok: boolean; err?: string; got?: string; stale?: boolean };
 
 // maʼlumot qachon olingani — Toshkent vaqti, soat:daqiqa
@@ -26,8 +28,24 @@ const hm = (iso?: string) => {
 const KIND: Record<string, string> = { fonoviy: "fon stansiyasi", "фоновый": "fon stansiyasi", "фоновая": "fon stansiyasi" };
 const kindName = (k: string) => KIND[k.trim().toLowerCase()] || k;
 
+// viloyat konturining chegarasi [x0, y0, x1, y1] (xarita koordinatalarida)
+const REG_BOX: Record<string, [number, number, number, number]> = Object.fromEntries(UZ_PATHS.map((r) => {
+  const n = (r.d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); }
+  return [r.iso, [x0, y0, x1, y1]];
+}));
+// xarita: viewBox -8 -8 1016 676 → markaz (500, 330)
+function zoomTo(iso?: string | null): { k: number; tx: number; ty: number } {
+  const b = iso ? REG_BOX[iso] : null;
+  if (!b || !Number.isFinite(b[0])) return { k: 1, tx: 0, ty: 0 };
+  const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  const w = Math.max((b[2] - b[0]) * 1.45, 300), h = Math.max((b[3] - b[1]) * 1.45, 200); // kichik viloyatda ham atrofi koʻrinsin
+  const k = Math.min(1016 / w, 676 / h, 3.2);
+  return { k, tx: 500 - cx * k, ty: 330 - cy * k };
+}
+const PLAY_MS = 8_000; // slayder: keyingi aeroportga oʻtish oraligʻi
 const REFRESH_MS = 60_000;
-const PLAY_MS = 8_000;
 
 // kichik chiziqli ikonkalar (lucide uslubida) — har bir koʻrsatkich bir qarashda tushunarli boʻlishi uchun
 const Ic = ({ children }: { children: ReactNode }) => (
@@ -203,7 +221,7 @@ function ParamTile({ p }: { p: Param }) {
 
 // ---------------------------------------------------------------- ob-havo (OpenWeather)
 type Cond = "clear" | "partly" | "clouds" | "drizzle" | "rain" | "thunder" | "snow" | "fog";
-type Wx = { ap: string; cond: Cond; day: boolean; temp: number | null; clouds: number | null; rain1h: number | null; hum?: number | null; press?: number | null; windS?: number | null; windD?: number | null; vis?: number | null; at?: string; ok: boolean; err?: string };
+type Wx = { ap: string; cond: Cond; day: boolean; temp: number | null; clouds: number | null; rain1h: number | null; hum?: number | null; press?: number | null; windS?: number | null; windD?: number | null; vis?: number | null; at?: string; src?: "metar" | "ow"; raw?: string; ok: boolean; err?: string };
 const COND_NAME: Record<Cond, [string, string]> = { // [kunduz, kechasi]
   clear: ["Quyoshli", "Ochiq osmon"], partly: ["Qisman bulutli", "Qisman bulutli"], clouds: ["Bulutli", "Bulutli"],
   drizzle: ["Mayda yomgʻir", "Mayda yomgʻir"], rain: ["Yomgʻir", "Yomgʻir"], thunder: ["Momaqaldiroq", "Momaqaldiroq"],
@@ -239,12 +257,14 @@ function WxIcon({ w, size = 40 }: { w: Wx; size?: number }) {
 }
 
 // Tuman: koʻrinish 250 m dan past boʻlsa — aeroport ishlamayapti deb belgilanadi.
-// Manba ustuvorligi: 1) stansiya API (koʻrinish datchigi boʻlsa), 2) OpenWeather.
+// Manba ustuvorligi: 1) METAR (aerodromning rasmiy hisoboti), 2) stansiya API (koʻrinish datchigi boʻlsa), 3) OpenWeather.
 const FOG_MIN = 250;
 // bazadagi vaqt ("YYYY-MM-DD HH:MM") → "dd.mm HH:MM"
 const hmS = (t?: string) => (t ? t.slice(8, 10) + "." + t.slice(5, 7) + " " + t.slice(11, 16) : "—");
 const VIS_KEYS = ["VIS", "VISIBILITY", "MOR"];
+const srcName = (w?: Wx) => (w?.src === "metar" ? "METAR" : "OpenWeather");
 function visOf(st: Station[], wx?: Wx): { v: number | null; src: "st" | "wx" | null } {
+  if (wx && wx.ok && wx.src === "metar" && wx.vis != null) return { v: wx.vis, src: "wx" };
   for (const s of st) {
     if (!s.ok || s.stale) continue;
     const p = s.params.find((x) => VIS_KEYS.includes(x.key.toUpperCase()));
@@ -254,10 +274,177 @@ function visOf(st: Station[], wx?: Wx): { v: number | null; src: "st" | "wx" | n
 }
 const visTxt = (v: number) => (v >= 1000 ? fmt(v / 1000, v % 1000 ? 1 : 0) + " km" : Math.round(v) + " m");
 
+// ───────── METAR deshifrovkasi — hisobot matnini oddiy tilga oʻgirish ─────────
+type MRow = { l: string; v: string; tone?: "bad" | "warn" };
+const M_AMT: Record<string, string> = { FEW: "Kam bulut (1–2/8)", SCT: "Tarqoq bulut (3–4/8)", BKN: "Koʻp bulut (5–7/8)", OVC: "Yalpi bulut (8/8)" };
+const M_INT: Record<string, string> = { "-": "kuchsiz", "+": "kuchli", VC: "yaqin atrofda" };
+const M_DSC: Record<string, string> = { MI: "yer usti", BC: "parcha-parcha", PR: "qisman", DR: "past koʻtarilgan", BL: "baland koʻtarilgan", SH: "jala", TS: "momaqaldiroq", FZ: "muzlovchi" };
+const M_PH: Record<string, string> = {
+  DZ: "mayda yomgʻir", RA: "yomgʻir", SN: "qor", SG: "qor donalari", PL: "muz yomgʻiri", GR: "doʻl", GS: "mayda doʻl", UP: "nomaʼlum yogʻin",
+  BR: "yengil tuman (dimka)", FG: "tuman", FU: "tutun", VA: "vulqon kuli", DU: "chang", SA: "qum", HZ: "gʻubor",
+  PO: "chang quyuni", SQ: "shkval", FC: "voronka (tornado)", SS: "qum boʻroni", DS: "chang boʻroni",
+};
+const ms = (v: number, u: string) => Math.round(u === "KT" ? v * 0.5144 : v);
+const ftM = (h: string) => Math.round((+h * 30.48) / 10) * 10;
+const visTone = (m: number): MRow["tone"] => (m < FOG_MIN ? "bad" : m < 1000 ? "warn" : undefined);
+const WX_RE = /^(-|\+|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)*)$/;
+function wxWords(x: string): string | null {
+  const m = x.match(WX_RE);
+  if (!m || !(m[2] || m[3])) return null;
+  const ph = (m[3].match(/../g) || []).map((p) => M_PH[p]);
+  let core: string;
+  if (m[2] === "SH" && m[3] === "RA") core = "jala";
+  else if (m[2] === "SH") core = ph.join(", ") + " (jala)";
+  else if (m[2] === "TS") core = "momaqaldiroq" + (ph.length ? ", " + ph.join(", ") : "");
+  else core = [m[2] ? M_DSC[m[2]] : "", ...ph].filter(Boolean).join(" ");
+  const w = [m[1] ? M_INT[m[1]] : "", core].filter(Boolean).join(" ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+const M_ORDER = ["Koʻrinish", "Yoʻlakdagi", "Ob-havo hodisalari", "Vertikal", "Bulut / tuman", "Bulutlilik", "Shamol", "Harorat", "Bosim", "Aerodrom bosimi", "Prognoz", "Boshqa"];
+function decodeMetar(raw: string): MRow[] {
+  const rows = decodeMetar0(raw);
+  const o = (r: MRow) => { const k = M_ORDER.findIndex((p) => r.l.startsWith(p)); return k < 0 ? 99 : k; };
+  return rows.sort((a, b) => o(a) - o(b));
+}
+// trend qismi (TEMPO / BECMG dan keyin): koʻrinish, hodisa, bulut, shamol
+function trendTxt(toks: string[]): string {
+  return toks.map((x) => {
+    let m: RegExpMatchArray | null;
+    if ((m = x.match(/^(\d{4})$/))) return "koʻrinish " + (+m[1] >= 9999 ? "10 km+" : visTxt(+m[1]));
+    if ((m = x.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))) return M_AMT[m[1]].toLowerCase() + " " + fmt(ftM(m[2]), 0) + " m" + (m[3] ? " " + m[3] : "");
+    if ((m = x.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) return "shamol " + ms(+m[2], m[4]) + " m/s" + (m[3] ? ", zarb: " + ms(+m[3], m[4]) + " m/s" : "");
+    if ((m = x.match(/^(FM|TL|AT)(\d{4})$/))) return (m[1] === "FM" ? "boshlanishi" : m[1] === "TL" ? "tugashi" : "vaqti") + " UTC " + m[2].slice(0, 2) + ":" + m[2].slice(2);
+    if (x === "NSW") return "hodisalar toʻxtaydi";
+    if (x === "NSC") return "ahamiyatli bulut yoʻq";
+    if (x === "CAVOK") return "CAVOK";
+    const w = wxWords(x); return w ? w.toLowerCase() : x;
+  }).join(", ");
+}
+function decodeMetar0(raw: string): MRow[] {
+  let t = raw.replace(/=\s*$/, "").trim().split(/\s+/);
+  if (t[0] === "METAR" || t[0] === "SPECI") t = t.slice(1);
+  t = t.slice(1); // aerodrom kodi
+  if (/^\d{6}Z$/.test(t[0] || "")) t = t.slice(1);
+  if (t[0] === "AUTO" || t[0] === "COR") t = t.slice(1);
+  const rows: MRow[] = [], wx: string[] = [], cl: string[] = [], other: string[] = [];
+  let i = 0;
+  for (; i < t.length; i++) {
+    const x = t[i];
+    if (x === "RMK" || x === "NOSIG" || x === "BECMG" || x === "TEMPO") break;
+    let m: RegExpMatchArray | null;
+    if ((m = x.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) {
+      const sp = ms(+m[2], m[4]);
+      let v = sp === 0 && m[1] !== "VRB" ? "Shtil (shamolsiz)" : (m[1] === "VRB" ? "Oʻzgaruvchan" : +m[1] + "°") + " · " + sp + " m/s";
+      if (m[3]) v += " · zarb: " + ms(+m[3], m[4]) + " m/s";
+      const vr = (t[i + 1] || "").match(/^(\d{3})V(\d{3})$/);
+      if (vr) { v += " · oʻzgaruvchan yoʻnalish: " + +vr[1] + "°–" + +vr[2] + "°"; i++; }
+      rows.push({ l: "Shamol", v, tone: sp >= 15 || (m[3] && ms(+m[3], m[4]) >= 15) ? "warn" : undefined });
+    } else if (x === "CAVOK") {
+      rows.push({ l: "Koʻrinish", v: "10 km va undan ortiq" });
+      cl.push("Bulut va xavfli hodisa yoʻq (CAVOK)");
+    } else if ((m = x.match(/^(\d{4})(NDV)?$/))) {
+      const v = +m[1];
+      rows.push({ l: "Koʻrinish", v: v >= 9999 ? "10 km va undan ortiq" : v < 50 ? "< 50 m" : visTxt(v), tone: visTone(v) });
+    } else if ((m = x.match(/^R(\d{2}[LCR]?)\/([PM])?(\d{4})(?:V([PM])?(\d{4}))?([UDN])?$/))) {
+      const v = +m[3];
+      const tr = m[6] === "U" ? " · yaxshilanmoqda" : m[6] === "D" ? " · yomonlashmoqda" : m[6] === "N" ? " · oʻzgarmayapti" : "";
+      rows.push({ l: "Yoʻlakdagi koʻrinish (RVR) · RWY " + m[1], v: (m[2] === "M" ? "< " : m[2] === "P" ? "> " : "") + visTxt(v) + (m[5] ? " – " + visTxt(+m[5]) : "") + tr, tone: visTone(v) });
+    } else if (wxWords(x)) {
+      wx.push(wxWords(x) as string);
+    } else if ((m = x.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))) {
+      cl.push(M_AMT[m[1]] + " · " + fmt(ftM(m[2]), 0) + " m" + (m[3] === "CB" ? " · toʻp-yomgʻir buluti (CB)" : m[3] === "TCU" ? " · minorasimon toʻp bulut" : ""));
+    } else if ((m = x.match(/^VV(\d{3}|\/\/\/)$/))) {
+      rows.push({ l: "Vertikal koʻrinish", v: (m[1] === "///" ? "—" : ftM(m[1]) + " m") + " · osmon koʻrinmaydi", tone: "bad" });
+    } else if (x === "NSC" || x === "NCD" || x === "SKC" || x === "CLR") {
+      cl.push(x === "NSC" ? "Ahamiyatli bulut yoʻq" : "Bulut yoʻq");
+    } else if ((m = x.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
+      const n = (s: string) => +s.replace("M", "-");
+      rows.push({ l: "Harorat / shudring nuqtasi", v: n(m[1]) + " °C / " + (m[2] ? n(m[2]) + " °C" : "—") });
+    } else if ((m = x.match(/^Q(\d{4})$/))) {
+      rows.push({ l: "Bosim (QNH)", v: +m[1] + " hPa · " + Math.round(+m[1] * 0.750062) + " mm sim. ust." });
+    } else if ((m = x.match(/^A(\d{4})$/))) {
+      const h = Math.round(+m[1] / 100 * 33.8639);
+      rows.push({ l: "Bosim (QNH)", v: h + " hPa · " + Math.round(h * 0.750062) + " mm sim. ust." });
+    } else if (/^R\d{2}[LCR]?\/[\d/]{6}$|^WS\b/.test(x)) {
+      // yoʻlak qoplamasi holati / shamol siljishi — koʻrsatmaymiz
+    } else other.push(x);
+  }
+  if (wx.length) rows.push({ l: "Ob-havo hodisalari", v: wx.join(", "), tone: wx.some((w) => /tuman|momaqaldiroq|doʻl|boʻron|shkval|muz/i.test(w)) ? "warn" : undefined });
+  if (cl.length) rows.push({ l: "Bulutlilik", v: cl.join("; ") });
+  // trend (keyingi 2 soat)
+  const rest = t.slice(i);
+  const ri = rest.indexOf("RMK");
+  const trend = (ri < 0 ? rest : rest.slice(0, ri)).join(" ");
+  if (trend === "NOSIG") rows.push({ l: "Prognoz (2 soat)", v: "Ahamiyatli oʻzgarish kutilmaydi" });
+  else if (/^BECMG/.test(trend)) rows.push({ l: "Prognoz (2 soat)", v: "Asta-sekin oʻzgaradi: " + trendTxt(trend.split(" ").slice(1)) });
+  else if (/^TEMPO/.test(trend)) rows.push({ l: "Prognoz (2 soat)", v: "Vaqtincha: " + trendTxt(trend.split(" ").slice(1)) });
+  if (ri >= 0) {
+    const rmk = rest.slice(ri + 1), left: string[] = [];
+    for (let k = 0; k < rmk.length; k++) {
+      const x = rmk[k]; let m: RegExpMatchArray | null;
+      if ((m = x.match(/^(?:BASE|QBB)(\d{2,4})$/))) rows.push({ l: "Bulut / tuman quyi chegarasi", v: +m[1] + " m", tone: +m[1] < 60 ? "bad" : +m[1] < 200 ? "warn" : undefined });
+      else if ((m = x.match(/^QFE(\d{3,4})(?:\/(\d{3,4}))?$/))) rows.push({ l: "Aerodrom bosimi (QFE)", v: (m[2] ? +m[2] + " hPa · " : "") + +m[1] + " mm sim. ust." });
+      else left.push(x);
+    }
+    if (left.length) other.push(...left);
+  }
+  if (other.length) rows.push({ l: "Boshqa maʼlumot", v: other.join(" ") });
+  return rows;
+}
+// METAR qatorlari uchun ikonkalar (yorliq boshlanishi boʻyicha)
+const MI: Record<string, ReactNode> = {
+  eye: <Ic><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></Ic>,
+  runway: <Ic><path d="M8 22 10 2M16 22 14 2" /><path d="M12 5v2M12 10v2M12 15v2M12 20v1" /></Ic>,
+  fog: <Ic><path d="M8 6h10M4 10h16M6 14h14M4 18h12" /></Ic>,
+  rain: <Ic><path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25" /><path d="M8 19v2M12 19v2M16 19v2M8 13v2M12 13v2M16 13v2" /></Ic>,
+  storm: <Ic><path d="M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9" /><path d="m13 12-3 5h4l-3 5" /></Ic>,
+  snow: <Ic><path d="M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25" /><path d="M8 16h.01M8 20h.01M12 18h.01M12 22h.01M16 16h.01M16 20h.01" /></Ic>,
+  vert: <Ic><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></Ic>,
+  base: <Ic><path d="M17.5 15H9a6 6 0 1 1 5.7-8h1.8a4 4 0 1 1 0 8Z" /><path d="M3 20h18" /><path d="M12 15v5" /></Ic>,
+  cloud: TI.cloud,
+  wind: TI.wind,
+  thermo: <Ic><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" /></Ic>,
+  gauge: <Ic><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></Ic>,
+  clock: <Ic><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></Ic>,
+  info: <Ic><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></Ic>,
+};
+function mIcon(r: MRow): ReactNode {
+  const l = r.l;
+  if (l.startsWith("Koʻrinish")) return MI.eye;
+  if (l.startsWith("Yoʻlakdagi")) return MI.runway;
+  if (l.startsWith("Ob-havo hodisalari")) return /momaqaldiroq/i.test(r.v) ? MI.storm : /qor|doʻl/i.test(r.v) ? MI.snow : /yomgʻir|jala/i.test(r.v) ? MI.rain : MI.fog;
+  if (l.startsWith("Vertikal")) return MI.vert;
+  if (l.startsWith("Bulut / tuman")) return MI.base;
+  if (l.startsWith("Bulutlilik")) return MI.cloud;
+  if (l.startsWith("Shamol")) return MI.wind;
+  if (l.startsWith("Harorat")) return MI.thermo;
+  if (l.startsWith("Bosim") || l.startsWith("Aerodrom bosimi")) return MI.gauge;
+  if (l.startsWith("Prognoz")) return MI.clock;
+  return MI.info;
+}
+function MetarBox({ w }: { w: Wx }) {
+  // harorat, bosim, shamol yuqoridagi kartalarda bor — bu yerda faqat qoʻshimcha maʼlumot (shudring nuqtasi, shamol zarbi)
+  const rows = decodeMetar(w.raw || "").flatMap((r): MRow[] => {
+    if (r.l.startsWith("Bosim")) return [];
+    if (r.l.startsWith("Harorat")) { const d = r.v.split(" / ")[1]; return d && d !== "—" ? [{ l: "Shudring nuqtasi", v: d }] : []; }
+    if (r.l.startsWith("Shamol")) { const z = r.v.match(/zarb: (\d+) m\/s/); return z ? [{ l: "Shamol zarbi", v: z[1] + " m/s gacha", tone: r.tone }] : []; }
+    return [r];
+  });
+  if (!rows.length) return null;
+  return (
+    <div className="tel2__metar" title={"METAR: " + (w.raw || "") + " · manba: aviationweather.gov"}>
+      <div className="tel2__metar-h"><b>Aerodrom ob-havo hisoboti (METAR)</b></div>
+      <div className="tel2__metar-g">
+        {rows.map((r, k) => <div key={k} className={"tel2__mrow" + (r.tone ? " is-" + r.tone : "")}><i className="tel2__mico">{mIcon(r)}</i><span className="tel2__mtxt"><span>{r.l}</span><b>{r.v}</b></span></div>)}
+      </div>
+    </div>
+  );
+}
+
 // ob-havo kartochkasi (harorat kartasi ichida): jonli ikonka + holat + yogʻin
 // harorat ostidagi qisqa qator: yogʻin yoki bulut · koʻrinish
 function WxMeta({ w }: { w?: Wx }) {
-  if (!w || !w.ok) return null;
+  if (!w || !w.ok || w.src === "metar") return null;
   return (
     <span className="tel2__wxmeta">
       {w.rain1h ? <span>{fmt(w.rain1h, 1)} mm/soat</span> : w.clouds != null ? <span>bulut {w.clouds}%</span> : null}
@@ -269,7 +456,7 @@ function WxMeta({ w }: { w?: Wx }) {
 function WxChip({ w }: { w?: Wx }) {
   if (!w || !w.ok) return null;
   return (
-    <span className="tel2__wx" title="Ob-havo holati — OpenWeather">
+    <span className="tel2__wx" title={"Ob-havo holati — " + srcName(w)}>
       <WxIcon w={w} size={28} />
       <span>
         <b>{COND_NAME[w.cond][w.day ? 0 : 1]}</b>
@@ -301,7 +488,7 @@ function DustCard({ p }: { p: Param }) {
   );
 }
 
-function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st: Station[]; wx?: Wx; hol?: ApHolat; onEnter: () => void; onLeave: () => void; nav: ReactNode }) {
+function Panel({ code, st, wx, air, hol, nav, onHold }: { code: string; st: Station[]; wx?: Wx; air?: Air; hol?: ApHolat; nav: ReactNode; onHold: (v: boolean) => void }) {
   const s = st[0];
   // stansiyadan maʼlumot boʻlmasa — ob-havo koʻrsatkichlari OpenWeather dan
   const fromWx = !(s && s.ok) && !!(wx && wx.ok);
@@ -309,14 +496,21 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
     { key: "TEMP", value: wx.temp, unit: "°C" }, { key: "HUM", value: wx.hum ?? null, unit: "%RH" }, { key: "PRESS", value: wx.press ?? null, unit: "hPa" },
     { key: "WIND_S", value: wx.windS ?? null, unit: "m/s" }, { key: "WIND_D", value: wx.windD ?? null, unit: "°" },
   ] : [];
-  // manba ustuvorligi: stansiya koʻrsatkichi bor boʻlsa — u; yoʻq boʻlsa — OpenWeather
+  // manba ustuvorligi (ob-havo): 1) METAR — aerodromning rasmiy oʻlchovi, 2) stansiya, 3) OpenWeather. Chang va gazlar — faqat stansiyadan.
+  const metar = !!(wx && wx.ok && wx.src === "metar");
   const wxFill: Param[] = wx && wx.ok ? [
     { key: "TEMP", value: wx.temp, unit: "°C" }, { key: "HUM", value: wx.hum ?? null, unit: "%RH" }, { key: "PRESS", value: wx.press ?? null, unit: "hPa" },
     { key: "WIND_S", value: wx.windS ?? null, unit: "m/s" }, { key: "WIND_D", value: wx.windD ?? null, unit: "°" },
   ] : [];
-  const base = fromWx ? wxParams : s?.params || [];
-  // har bir koʻrsatkich uchun: stansiya qiymati (null boʻlmasa), aks holda OpenWeather qiymati
-  const merged: Param[] = base.map((p) => (p.value != null || fromWx ? p : wxFill.find((f) => f.key === p.key && f.value != null) || p));
+  // stansiyadan maʼlumot yoʻq — chang va gazlar OpenWeather modelidan (taxminiy)
+  const model = fromWx && !!(air && air.ok && air.params.length);
+  const base = fromWx ? [...wxParams, ...(model && air ? air.params : [])] : s?.params || [];
+  // har bir koʻrsatkich uchun: METAR qiymati (boʻlsa), keyin stansiya qiymati, aks holda OpenWeather qiymati
+  const merged: Param[] = base.map((p) => {
+    const f = wxFill.find((x) => x.key === p.key && x.value != null);
+    if (metar && f) return f;
+    return p.value != null || fromWx ? p : f || p;
+  });
   if (!fromWx) wxFill.forEach((f) => { if (f.value != null && !merged.some((m) => m.key === f.key)) merged.push(f); });
   // ustuvorlik: 1) zaxiraga yoʻnaltirishlar / qayta qoʻnishlar, 2) tuman (koʻrinish < 250 m)
   const vis = visOf(st, wx), fog = vis.v != null && vis.v < FOG_MIN;
@@ -333,14 +527,14 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
     <div className="tel2__card tel2__row">
       <span className="tel__ico"><AnimIcon k={p.key} v={p.value} ic={META[p.key]?.ic || "dot"} /></span>
       <span className="tel__txt">
-        <span className="tel__lbl">{META[p.key]?.l || p.key}</span>
+        <span className="tel__lbl">{(META[p.key]?.l || p.key) + (p.key === "PRESS" && metar ? " (QNH)" : "")}</span>
         <strong>{fmt(p.value, META[p.key]?.d ?? 1)}{p.unit ? <small> {unitTxt(p.unit)}</small> : null}</strong>
       </span>
     </div>
   ) : null;
-  const sec = (g: "w" | "d" | "g") => { const x = GROUPS.find((y) => y.g === g)!; return <div className="vg__float-title uzm__ttl tel2__sec"><span className="tel-a-bob">{TI[x.ic]}</span>{x.t}</div>; };
+  const sec = (g: "w" | "d" | "g") => { const x = GROUPS.find((y) => y.g === g)!; return <div className="vg__float-title uzm__ttl tel2__sec"><span className="tel-a-bob">{TI[x.ic]}</span>{x.t}{g === "w" && metar && wx?.at ? <span className="tel2__srcb" title="Aerodromning rasmiy ob-havo hisoboti (METAR) · manba: aviationweather.gov">{"METAR · " + hm(wx.at) + " (UTC " + wx.at.slice(11, 16) + ")"}</span> : g !== "w" && model ? <span className="tel2__srcb tel2__srcb--model" title="Oʻlchov emas: Copernicus CAMS atmosfera modelining hisobi (~40 km katak) · manba: OpenWeather">{"taxminiy (model)" + (air?.at ? " · " + hm(air.at) : "")}</span> : g !== "w" && metar && s && s.ok ? <span className="tel2__srcb">stansiya</span> : null}</div>; };
   return (
-    <div className={"vg__float uzm__detail tel2" + (closed ? " tel2--closed" : "")} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div className={"vg__float uzm__detail tel2" + (closed ? " tel2--closed" : "")} onMouseEnter={() => onHold(true)} onMouseLeave={() => onHold(false)}>
       <div className="uzm__detail-head tel2__head">
         <div className="uzm__detail-name">
           <span className="uzm__badge">{ICONS.activity}{code}</span>
@@ -363,8 +557,7 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
       ) : (
         <div className="tel2__body">
           {closedDiv ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — reyslar zaxiraga yoʻnaltirilmoqda</b>{"Boshlangan: " + hmS(hol!.at) + " · zaxiraga qoʻngan reyslar: " + hol!.div.length + " (" + altList + ")"}</span></div> : null}
-          {!closedDiv && !reopened && fog && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : "OpenWeather"}</span></div> : null}
-          {fromWx ? <div className="tel2__nost">{TI.warn}<span>{s ? "Stansiyadan maʼlumot kelmadi: " + (s.err || "aloqa yoʻq") : "Bu aeroportda meteorologiya stansiyasi ulanmagan"}. Ob-havo koʻrsatkichlari OpenWeather xizmatidan; chang va gazlar stansiya ulanganda koʻrinadi.</span></div> : null}
+          {!closedDiv && !reopened && fog && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : srcName(wx)}</span></div> : null}
           {sec("w")}
           <div className="tel2__wgrid">
             <div className="tel2__card tel2__temp">
@@ -393,6 +586,7 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
           </div>
           {dust.length ? <>{sec("d")}<div className="tel2__dgrid">{dust.map((p) => <DustCard key={p.key} p={p} />)}</div></> : null}
           {gases.length ? <>{sec("g")}<div className="uzm__tiles tel__tiles">{gases.map((p) => <ParamTile key={p.key} p={p} />)}</div></> : null}
+          {wx && wx.ok && wx.src === "metar" && wx.raw ? <MetarBox w={wx} /> : null}
         </div>
       )}
       {s && s.ok ? (
@@ -402,7 +596,7 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
         </div>
       ) : fromWx && wx ? (
         <div className="tel2__foot">
-          <span>{"Ob-havo maʼlumoti: OpenWeather" + (wx.at ? " · oʻlchov vaqti: " + hm(wx.at) : "")}</span>
+          <span>{"Ob-havo maʼlumoti: " + srcName(wx) + (wx.at && wx.src !== "metar" ? " · oʻlchov vaqti: " + hm(wx.at) + " (UTC " + wx.at.slice(11, 16) + ")" : "")}</span>
           <b>{AP_OFC[code] || AP_FULL[code] || code}</b>
         </div>
       ) : <p className="uzm__note">Maʼlumot har daqiqada yangilanadi.</p>}
@@ -411,10 +605,9 @@ function Panel({ code, st, wx, hol, onEnter, onLeave, nav }: { code: string; st:
 }
 
 export default function Telemetry() {
-  const [data, setData] = useState<{ stations: Station[]; weather?: Wx[]; configured: boolean } | null>(null);
+  const [data, setData] = useState<{ stations: Station[]; weather?: Wx[]; air?: Air[]; configured: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [code, setCode] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(true);
   const [hold, setHold] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
 
@@ -436,13 +629,14 @@ export default function Telemetry() {
   }, []);
 
   // aeroport → stansiyalar
+  const airOf = useMemo(() => { const m: Record<string, Air> = {}; (data?.air || []).forEach((a) => { if (a.ok) m[a.ap] = a; }); return m; }, [data]);
   const wxOf = useMemo(() => { const m: Record<string, Wx> = {}; (data?.weather || []).forEach((w) => { if (w.ok) m[w.ap] = w; }); return m; }, [data]);
   const byAp = useMemo(() => {
     const m: Record<string, Station[]> = {};
     (data?.stations || []).forEach((s) => { if (s.ap) (m[s.ap] = m[s.ap] || []).push(s); });
     return m;
   }, [data]);
-  const withSt = AP_LIST.filter((a) => byAp[a] && COORDS[a]);
+  const withSt = AP_LIST.filter((a) => (byAp[a] || wxOf[a]) && COORDS[a]); // stansiyasi yoki METAR/ob-havo maʼlumoti bor aeroportlar
   const live = withSt.filter((a) => byAp[a].some((s) => s.ok));
   const { D } = useDash();
   const hol = useMemo(() => apHolatlari(D?.kech_bugun), [D]);
@@ -454,26 +648,25 @@ export default function Telemetry() {
   const unmapped = (data?.stations || []).filter((s) => !s.ap).length;
   const eff = code && withSt.includes(code) ? code : withSt[0] || "";
   const pickedReg = AP_REGION[eff];
+  // tanlangan aeroport viloyatiga yaqinlashish; belgilar (pin, nom) oʻlchami deyarli oʻzgarmasin
+  const zm = zoomTo(pickedReg);
+  const inv = (x: number, y: number) => ({ transform: "translate(" + x + "px," + y + "px) scale(" + Math.pow(zm.k, -0.75) + ") translate(" + -x + "px," + -y + "px)" });
   const stRegions = new Set(withSt.map((a) => AP_REGION[a]).filter(Boolean) as string[]);
 
-  // avtokoʻrsatuv: stansiyali aeroportlar navbat bilan
-  const st = useRef({ withSt, eff });
-  useEffect(() => { st.current = { withSt, eff }; });
+  const pick = (a: string) => setCode(a);
+  // slayder: har 8 soniyada keyingi aeroport; qoʻlda tanlansa — taymer qaytadan boshlanadi
+  const wKey = withSt.join(",");
   useEffect(() => {
-    if (!playing || hold) return;
-    const id = setTimeout(() => {
-      const { withSt: w, eff: e } = st.current;
-      if (w.length > 1) setCode(w[(w.indexOf(e) + 1) % w.length]);
-    }, PLAY_MS);
+    const list = wKey ? wKey.split(",") : [];
+    if (hold || list.length < 2) return;
+    const id = setTimeout(() => setCode(list[(list.indexOf(eff) + 1) % list.length]), PLAY_MS);
     return () => clearTimeout(id);
-  }, [playing, hold, eff]);
-
-  const pick = (a: string) => { setPlaying(false); setCode(a); };
+  }, [hold, eff, wKey]);
   const step = (d: number) => { if (!withSt.length) return; const i = withSt.indexOf(eff); pick(withSt[(i + d + withSt.length) % withSt.length]); };
   const foot = hover ? REG_NAME[hover] + ": " + (withSt.filter((a) => AP_REGION[a] === hover).join(", ") || "stansiya yoʻq") : "Aeroportni bosing — uning stansiyasi koʻrsatkichlari oʻngda chiqadi.";
 
   return (
-    <section className="vg__card vg__globe uzm">
+    <section className="vg__card vg__globe uzm tel3">
       <header className="vg__card-head">
         <div>
           <h2 className="vg__title">
@@ -483,19 +676,13 @@ export default function Telemetry() {
           <p className="vg__hint">Aeroportlardagi ekologik monitoring stansiyalari: ob-havo, chang va gazlar. Maʼlumot har daqiqada yangilanadi.</p>
         </div>
       </header>
-      <div className="wmap__bar">
-        <button className={"uzm__play" + (playing ? " on" : "")} title={playing ? "Avtokoʻrsatuvni toʻxtatish" : "Avtokoʻrsatuv: stansiyalar navbat bilan"} onClick={() => { setPlaying(!playing); setHold(false); }}>
-          {playing ? <PauseIcon /> : <PlayIcon />}
-          <span>Avtokoʻrsatuv</span>
-          {withSt.length ? <small>{playing && hold ? "pauza" : Math.max(1, withSt.indexOf(eff) + 1) + " / " + withSt.length}</small> : null}
-        </button>
-      </div>
       {err ? <p className="rng__err" style={{ margin: "0 0 10px" }}>{err}</p> : null}
-      {data && !data.configured ? <div className="vg__none">Meteorologiya stansiyalari sozlanmagan (.env.local da TELEMETRIYA_* manzillari yoʻq).</div> : null}
+      {data && !data.configured && !withSt.length ? <div className="vg__none">Meteorologiya stansiyalari sozlanmagan (.env.local da TELEMETRIYA_* manzillari yoʻq).</div> : null}
       <div className="uzm__body">
         <div className="uzm__mapcol">
           <div className="uzm__stage">
             <svg viewBox="-8 -8 1016 676" className="uzm__svg">
+              <g className="tel3__zoom" style={{ transform: "translate(" + zm.tx + "px," + zm.ty + "px) scale(" + zm.k + ")" }}>
               {UZ_PATHS.map((r) => {
                 const has = stRegions.has(r.iso);
                 return (
@@ -509,27 +696,27 @@ export default function Telemetry() {
                 if (!NAMED[r.iso]) return null;
                 const lx = r.label[0], ly = r.label[1] - 22;
                 const near = withSt.some((a) => { const c = COORDS[a]; if (!c) return false; const p = uzProject(c[0], c[1]); return Math.abs(p[0] - lx) < 90 && Math.abs(p[1] - ly) < 40; });
-                return near ? null : <text key={"n" + r.iso} x={lx} y={ly} textAnchor="middle" className="uzm__rname">{REG_SHORT[r.iso]}</text>;
+                return near ? null : <text key={"n" + r.iso} x={lx} y={ly} textAnchor="middle" className="uzm__rname" style={inv(lx, ly)}>{REG_SHORT[r.iso]}</text>;
               })}
               {withSt.map((a) => {
-                const c = COORDS[a], p = uzProject(c[0], c[1]), has = !!byAp[a], ok = has && byAp[a].some((s) => s.ok), fresh = has && byAp[a].some((s) => s.ok && !s.stale), on = a === eff, r = has ? 9 : 4;
+                const c = COORDS[a], p = uzProject(c[0], c[1]), has = !!byAp[a], ok = has && byAp[a].some((s) => s.ok), fresh = has && byAp[a].some((s) => s.ok && !s.stale), on = a === eff, r = has || wxOf[a] ? 9 : 4;
                 const side = a === "TAS" ? "left" : a === "NMA" ? "up" : a === "FEG" ? "down" : "right";
                 const lx = side === "left" ? p[0] - r - 6 : side === "right" ? p[0] + r + 6 : p[0];
                 const ly = side === "up" ? p[1] - r - 18 : side === "down" ? p[1] + r + 14 : p[1] - 2;
                 return (
-                  <g key={a} className={"uzm__pin" + (on ? " on" : "") + (closedAp.has(a) ? " tel__pin--closed" : "")} onClick={() => pick(a)}>
+                  <g key={a} className={"uzm__pin" + (on ? " on" : "") + (closedAp.has(a) ? " tel__pin--closed" : "")} style={inv(p[0], p[1])} onClick={() => pick(a)}>
                     {closedAp.has(a) ? <circle cx={p[0]} cy={p[1]} r={r + 6} className="tel__alarm" /> : null}
                     {on ? <circle cx={p[0]} cy={p[1]} r={r + 7} className="uzm__ring" /> : null}
                     {fresh ? <circle cx={p[0]} cy={p[1]} r={r + 4} className="tel__pulse" /> : null}
                     <circle cx={p[0]} cy={p[1]} r={r} className={"uzm__dot" + (has && !ok ? " tel__dot--err" : ok && !fresh ? " tel__dot--stale" : "")} />
                     <text x={lx} y={ly} textAnchor={side === "left" ? "end" : side === "right" ? "start" : "middle"} className="uzm__code">{a}</text>
                     {wxOf[a] ? <svg x={p[0] - 13} y={side === "up" ? p[1] + r + 4 : p[1] - r - 30} width="26" height="26" viewBox="0 0 24 24" overflow="visible" className="tel__mapwx"><WxIcon w={wxOf[a]} size={24} /></svg> : null}
-                    <title>{(AP_FULL[a] || a) + (closedAp.has(a) ? " — ISHLAMAYAPTI: " + whyClosed(a) : "") + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan")}</title>
+                    <title>{(AP_FULL[a] || a) + (closedAp.has(a) ? " — ISHLAMAYAPTI: " + whyClosed(a) : "") + (has ? (fresh ? " — stansiya ishlayapti" : ok ? " — aloqa uzilgan, oxirgi maʼlumot koʻrsatilmoqda" : " — stansiyadan maʼlumot kelmadi") : " — stansiya ulanmagan") + (wxOf[a] ? " · ob-havo: " + srcName(wxOf[a]) : "")}</title>
                   </g>
                 );
               })}
+              </g>
             </svg>
-            <div className="uzm__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman yoki zaxiraga yoʻnaltirish)</span></div>
           </div>
           <ul className="wmap__top">
             {withSt.map((a) => (
@@ -541,9 +728,10 @@ export default function Telemetry() {
             ))}
           </ul>
           <div className="wmap__foot">{foot}{unmapped ? " · " + unmapped + " ta stansiya aeroportga bogʻlanmadi (koordinatasi aeroportlardan uzoq)." : ""}</div>
+          <div className="uzm__legend tel3__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman yoki zaxiraga yoʻnaltirish)</span></div>
         </div>
         {eff ? (
-          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} hol={hol[eff]} onEnter={() => setHold(true)} onLeave={() => setHold(false)}
+          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} air={airOf[eff]} hol={hol[eff]} onHold={setHold}
             nav={withSt.length > 1 ? (
               <div className="uzm__arrows">
                 <button aria-label="Oldingi" onClick={() => step(-1)}><ChevL /></button>

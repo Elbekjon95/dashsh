@@ -45,7 +45,8 @@ export default function Sutka() {
   // s.hozir — UTC; Toshkent vaqti = UTC+5 (yozgi/qishki vaqt yoʻq)
   const tas = (() => { const m = /^([0-9]{1,2}):([0-9]{2})$/.exec(String(s.hozir || "")); return m ? String((+m[1] + 5) % 24).padStart(2, "0") + ":" + m[2] : ""; })();
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 + "%" : "—");
-  const kg = (v: number) => (v >= 100000 ? N(T(v)) + " t" : N(v) + " kg");
+  // 1 tonnadan koʻp boʻlsa — tonnada, bir kasr xona bilan (57 858 kg → 57.9 t)
+  const kg = (v: number) => (v >= 1000 ? (Math.round(T(v) * 10) / 10).toFixed(1) + " t" : N(v) + " kg");
   const pies = (x: Side) => [{ label: "Ichki", value: x.vvl, color: "#0f766e" }, { label: "Xalqaro (MDH bilan)", value: x.xal, color: "#f08a3c" }];
   type M = { k: string; d: number; a: number };
   const merge = (dep: any[] | undefined, arr: any[] | undefined): M[] => { const m: Record<string, M> = {}; (dep || []).forEach((r) => { m[r.k] = { k: r.k, d: +r.n || 0, a: 0 }; }); (arr || []).forEach((r) => { (m[r.k] = m[r.k] || { k: r.k, d: 0, a: 0 }).a = +r.n || 0; }); return Object.keys(m).map((k) => m[k]).sort((x, y) => y.d + y.a - (x.d + x.a)); };

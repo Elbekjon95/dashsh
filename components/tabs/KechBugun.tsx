@@ -6,6 +6,19 @@ import { N, P, sum } from "@/lib/format";
 import { TipRow, dGroup, useDash, useLookups } from "@/lib/dash";
 import { Card, DataTable, Lines, Rank, Row, Stats, type RankItem } from "../charts";
 import { useLang } from "../I18n";
+import { useEffect, useState } from "react";
+
+// diagramma balandligi: yuqoridagi kartalar va diagramma bitta ekranga (100vh) sigʻsin.
+// Dashboard sahifani 1440 px kenglikka moslab kattalashtiradi (zoom) — shuni hisobga olamiz.
+function useFitH(fixed: number, min = 140, max = 300) {
+  const [h, setH] = useState(220);
+  useEffect(() => {
+    const f = () => { const z = Math.max(1, window.innerWidth / 1440); setH(Math.round(Math.min(max, Math.max(min, window.innerHeight / z - fixed)))); };
+    f(); window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, [fixed, min, max]);
+  return h;
+}
 
 const hm = (s?: string | null, bugun?: string) => (!s ? "—" : s.slice(0, 10) === bugun ? s.slice(11, 16) : s.slice(8, 10) + "." + s.slice(5, 7) + " " + s.slice(11, 16));
 
@@ -24,6 +37,7 @@ export function Dur({ m }: { m: number }) {
 export default function KechBugun() {
   const { D, S } = useDash();
   const { akName, dDesc, placeName } = useLookups();
+  const chH = useFitH(450);
   const K = D.kech_bugun;
   if (!K) return <div className="vg__none">Bugungi maʼlumotlar yuklanmoqda…</div>;
   const bugun = String(K.bugun || "").slice(0, 10);
@@ -38,6 +52,7 @@ export default function KechBugun() {
   const wxK = wx.filter((r) => !r.bekor), wxB = wx.filter((r) => r.bekor);
   const divT = div; // bazadan topilgan barcha zaxiraga qoʻnishlar (chet el aeroportlariga qoʻnganlar bazada yoʻq)
   const kutm = divT.filter((r) => r.holat === "kutmoqda"), yetdi = divT.filter((r) => r.holat === "yetdi").length;
+  const bek: any[] = (K.bek || []).filter((r: any) => one(r.ap));
   const kecha = { wx: wxAll.filter((r) => r.kun === "kecha").length, div: divAll.filter((r) => r.kun === "kecha").length };
 
   // zaxira aeroportlar boʻyicha: qaysi aeroportda nechta
@@ -69,18 +84,25 @@ export default function KechBugun() {
     </>
   );
 
-  // ob-havo taʼsiri soatlar boʻyicha — oxirgi 24 soat (bazadagi vaqt)
-  const now = new Date(String(K.hozir).replace(" ", "T") + ":00Z");
+  // ob-havo taʼsiri soatlar boʻyicha — bugun. Yuqoridagi kartalar bilan aynan bir xil reyslar sanaladi:
+  // hisoblash — bazadagi (UTC) kun va soat boʻyicha, shkala — Toshkent vaqti (UTC+5).
+  // Kechadan qolib, bugun hali tugamaganlar (kartalarda bor) — boshidagi «Kecha» ustunida.
   const hKeys: string[] = [], hLbl: string[] = [], hTip: string[] = [];
-  for (let i = 23; i >= 0; i--) {
-    const t = new Date(now.getTime() - i * 3600000).toISOString();
-    hKeys.push(t.slice(0, 10) + " " + t.slice(11, 13)); hLbl.push(t.slice(11, 13));
-    hTip.push(t.slice(8, 10) + "." + t.slice(5, 7) + " " + t.slice(11, 13) + ":00 – " + t.slice(11, 13) + ":59");
+  const d0 = new Date(bugun + "T00:00:00Z").getTime();
+  for (let i = 0; i < 24; i++) {
+    const t = new Date(d0 + i * 3600000).toISOString(), l = new Date(d0 + (i + 5) * 3600000).toISOString();
+    hKeys.push(t.slice(0, 10) + " " + t.slice(11, 13)); hLbl.push(l.slice(11, 13));
+    hTip.push(l.slice(8, 10) + "." + l.slice(5, 7) + " " + l.slice(11, 13) + ":00 – " + l.slice(11, 13) + ":59 (Toshkent vaqti)");
   }
-  const hIdx = (s?: string | null) => (s ? hKeys.indexOf(s.slice(0, 13)) : -1);
-  const hW = hKeys.map(() => 0), hB = hKeys.map(() => 0), hD = hKeys.map(() => 0);
-  wxAll.forEach((r) => { const i = hIdx(r.sch); if (i >= 0) (r.bekor ? hB : hW)[i]++; });
-  divAll.forEach((r) => { const i = hIdx(r.fct || r.sch); if (i >= 0) hD[i]++; });
+  const hIdx = (s?: string | null) => (!s ? -1 : s.slice(0, 10) < bugun ? -2 : hKeys.indexOf(s.slice(0, 13)));
+  const hW = hKeys.map(() => 0), hB = hKeys.map(() => 0), hD = hKeys.map(() => 0), old = { w: 0, b: 0, d: 0 };
+  wxK.forEach((r) => { const i = hIdx(r.sch); if (i === -2) old.w++; else if (i >= 0) hW[i]++; });
+  wxB.forEach((r) => { const i = hIdx(r.sch); if (i === -2) old.b++; else if (i >= 0) hB[i]++; });
+  div.forEach((r) => { const i = hIdx(r.fct || r.sch); if (i === -2) old.d++; else if (i >= 0) hD[i]++; });
+  if (old.w || old.b || old.d) {
+    hLbl.unshift("Kecha"); hTip.unshift("Kechadan qolib, bugun hali tugamaganlar");
+    hW.unshift(old.w); hB.unshift(old.b); hD.unshift(old.d);
+  }
   const hHas = hW.some(Boolean) || hB.some(Boolean) || hD.some(Boolean);
   const gTot = Object.keys(byG).reduce((t, x) => t + byG[x].n, 0);
   const iG: RankItem[] = Object.keys(byG).map((g) => ({ code: g, sub: "", value: byG[g].n, m: byG[g].m, extra: P(byG[g].n / (gTot || 1)) + " · " + N(byG[g].m / byG[g].n) + " daq" })).sort((x, y) => y.value - x.value);
@@ -106,11 +128,12 @@ export default function KechBugun() {
 
   return (
     <>
+      <div className="kb__fit">
       <Stats list={[
         { l: "Oʻz vaqtida uchish", v: P(u ? 1 - k / u : null), s: N(u) + " ta uchishdan · bugun, " + K.hozir.slice(11) + " holatiga" },
         { l: "Kechikkan uchishlar", v: N(k), r: <><span className="vg__delta vg__delta--down">{P(u ? k / u : null)}</span> bugungi uchishlarning</>, s: "15 daqiqadan koʻp kechikkanlar" },
         { l: "Oʻrtacha kechikish", v: n ? N(m / n) : "—", u: "daq", s: "kechikkan uchishlar boʻyicha" },
-        { l: "Bekor qilingan", v: N(b), s: "uchish va qoʻnish · bugungi rejadagi " + N(rej + b) + " ta reysdan" },
+        { l: "Bekor qilingan", v: N(b), s: "uchish va qoʻnish · bugungi rejadagi " + N(rej + b) + " ta reysdan · roʻyxati pastda" },
       ]} />
 
       <div className="vg__float-title kb__ttl">Ob-havo taʼsiri — bugun</div>
@@ -121,12 +144,13 @@ export default function KechBugun() {
         { l: "Hali zaxirada kutmoqda", v: N(kutm.length), s: (destTxt ? "asl manzil: " + destTxt + " · " : "") + "manzilga yetib kelgan: " + N(yetdi) },
       ]} />
 
-      <Card title="Ob-havo taʼsiri soatlar boʻyicha — oxirgi 24 soat" hint="Kechikkan va bekor qilinganlar — reja vaqti boʻyicha · zaxiraga yoʻnaltirilganlar — zaxirada qoʻngan vaqti boʻyicha"
-        chart={hHas ? <Lines labels={hLbl} tips={hTip} fmt={N} fmtAxis={N} h={240} labelW={34} series={[
+      <Card title="Ob-havo taʼsiri soatlar boʻyicha — bugun" hint="Yuqoridagi kartalardagi reyslar · kechikkan va bekor qilinganlar — reja vaqti boʻyicha · zaxiraga yoʻnaltirilganlar — zaxirada qoʻngan vaqti boʻyicha · shkala — Toshkent vaqti"
+        chart={hHas ? <Lines labels={hLbl} tips={hTip} fmt={N} fmtAxis={N} h={chH} labelW={34} series={[
           { name: "Zaxira aeroportga yoʻnaltirilgan", fill: "teal", values: hD, area: true },
           { name: "Ob-havo sababli kechikkan", fill: "orange", values: hW },
           { name: "Ob-havo sababli bekor qilingan", fill: "red", values: hB },
-        ]} /> : <div className="vg__none">Oxirgi 24 soatda ob-havo taʼsiri qayd etilmagan</div>} />
+        ]} /> : <div className="vg__none">Bugun ob-havo taʼsiri qayd etilmagan</div>} />
+      </div>
 
       <Card title="Zaxira (yondosh) aeroportlarga yoʻnaltirilgan reyslar">
         {div.length ? (
@@ -155,6 +179,19 @@ export default function KechBugun() {
             { h: "Izoh", f: (r) => <small className="kb__izoh">{r.izoh || ""}</small> },
           ]} />
         ) : <div className="vg__none">Bugun ob-havo sababli kechikkan yoki bekor qilingan reys yoʻq</div>}
+      </Card>
+
+      <Card title="Bekor qilingan reyslar — bugun" hint="Barcha sabablar boʻyicha · sabab bazada faqat kechikish kodi va izohda boʻladi — aeroportlar bekor qilish sababini deyarli kiritmaydi">
+        {bek.length ? (
+          <DataTable scroll rows={bek} cols={[
+            { h: "Reys raqami", f: reys },
+            { h: "Aeroport", f: (r) => place(r.ap) },
+            { h: "Yoʻnalish", f: (r) => <>{r.tt === 1 ? "Uchish → " : "Qoʻnish ← "}<b>{r.a}</b><small>{placeName(r.a)}</small></> },
+            { h: "Reja", n: true, f: (r) => hm(r.sch, bugun) },
+            { h: "Sabab", f: (r) => (r.kod && r.kod !== "-" ? <><b>{r.kod}</b><small>{dDesc(r.kod)}</small></> : r.izoh ? <small className="kb__izoh">{r.izoh}</small> : <small className="kb__nos">Sabab bazada koʻrsatilmagan</small>) },
+            { h: "Izoh", f: (r) => <small className="kb__izoh">{r.kod && r.kod !== "-" ? r.izoh || "" : ""}</small> },
+          ]} />
+        ) : <div className="vg__none">Bugun bekor qilingan reys yoʻq</div>}
       </Card>
 
       <Row cls="vg__row--two">

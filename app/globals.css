@@ -899,3 +899,60 @@ body { background: var(--page); }
   background: #e6f6f1; border: 1px solid #9fd8c6; color: #0f5f52; font-size: 12.5px; line-height: 1.35; }
 .tel2__open svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 .tel2__open b { display: block; font-size: 13px; }
+
+/* Kechikishlar / Bugun: yuqori kartalar va 24 soatlik diagramma bitta ekranga sigʻsin */
+.kb__fit .vg__stats { gap: 10px; margin-bottom: 8px; }
+.kb__fit .vg__stat { padding: 9px 14px; border-radius: 14px; }
+.kb__fit .vg__stat-l { font-size: 12px; }
+.kb__fit .vg__stat-v { font-size: 23px; margin: 1px 0 2px; }
+.kb__fit .vg__stat-v small { font-size: 12.5px; }
+.kb__fit .vg__stat-r { font-size: 11.5px; gap: 6px; }
+.kb__fit .vg__stat-r .vg__delta { padding: 1px 6px; font-size: 11px; }
+.kb__fit .vg__stat-s { font-size: 11px; margin-top: 2px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kb__fit .kb__ttl { margin: 2px 0 6px; font-size: 12px; }
+.kb__fit > .vg__card { padding: 10px 16px 8px; margin-bottom: 14px; border-radius: 18px; }
+.kb__fit > .vg__card .vg__card-head { margin-bottom: 2px; }
+
+.kb__nos { color: var(--v-faint); font-style: italic; }
+
+/* METAR — aerodrom hisobotining asl matni */
+.tel2__metar { margin-top: 10px; padding: 9px 12px 10px; border-radius: 12px; background: var(--v-soft, #f4f6f8); }
+.tel2__metar-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: 11px; }
+.tel2__metar-h b { letter-spacing: .03em; color: var(--v-ink, #1d2733); }
+.tel2__metar-h span { color: var(--v-faint, #7a8591); }
+.tel2__metar-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; }
+.tel2__mrow { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12px; line-height: 1.3; }
+.tel2__mrow span { font-size: 10.5px; color: var(--v-faint, #7a8591); }
+.tel2__mrow b { font-weight: 600; color: var(--v-ink, #1d2733); }
+.tel2__mrow.is-warn b { color: #b86a00; }
+.tel2__mrow.is-bad b { color: #c62828; }
+.tel2__srcb { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--v-faint, #6b7785); background: var(--v-soft, #eef2f4); text-transform: none; }
+
+/* Meteosharoit: panel kattaroq — barcha maʼlumot (METAR bilan) sigʻsin; karta balandligi kontentga qarab oʻsadi */
+.uzm.tel3.vg__card { height: auto; min-height: calc(var(--avail, 100vh) - 108px); overflow: visible; }
+.tel3 .uzm__body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+.tel3 .uzm__detail { height: auto; overflow: visible; }
+.tel3 .tel2__body { overflow: visible; }
+.tel3 .tel2__head h3 { font-size: 18px; }
+.tel2__metar-g { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tel2__mrow { flex-direction: row; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(15, 95, 82, 0.08); }
+.tel2__mico { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(15, 128, 112, 0.1); color: var(--v-teal, #0f8070); font-style: normal; }
+.tel2__mico svg { width: 16px; height: 16px; }
+.tel2__mtxt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tel2__mtxt > span { font-size: 10.5px; color: var(--v-faint, #7a8591); line-height: 1.2; }
+.tel2__mtxt > b { font-size: 12.5px; font-weight: 650; line-height: 1.25; color: var(--v-ink, #1d2733); }
+.tel2__mrow.is-warn { background: #fff6e8; border-color: #f3d39a; }
+.tel2__mrow.is-warn .tel2__mico { background: #ffe7c2; color: #b86a00; }
+.tel2__mrow.is-warn .tel2__mtxt > b { color: #b86a00; }
+.tel2__mrow.is-bad { background: #fdecea; border-color: #f2b8b2; }
+.tel2__mrow.is-bad .tel2__mico { background: #fbd3ce; color: #c62828; }
+.tel2__mrow.is-bad .tel2__mtxt > b { color: #c62828; }
+.tel2__srcb--model { color: #8a5a00; background: #fff3d6; border: 1px dashed #e7c27a; }
+
+/* Meteosharoit xaritasi: tanlangan aeroport viloyatiga silliq yaqinlashish */
+.tel3 .uzm__svg { overflow: hidden; }
+.tel3 .tel3__zoom, .tel3 .tel3__zoom .uzm__pin, .tel3 .tel3__zoom .uzm__rname { transform-origin: 0 0; transform-box: view-box; transition: transform 1.1s cubic-bezier(0.45, 0, 0.2, 1); }
+.tel3 .uzm__region { vector-effect: non-scaling-stroke; }
+.tel3 .uzm__region:not(.picked) { opacity: 0.78; transition: fill 0.25s, stroke 0.2s, opacity 0.6s; }
+.tel3 .tel3__legend { justify-content: flex-start; flex-wrap: wrap; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .tel3 .tel3__zoom, .tel3 .tel3__zoom .uzm__pin, .tel3 .tel3__zoom .uzm__rname { transition: none; } }
