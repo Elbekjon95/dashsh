@@ -1,7 +1,7 @@
 "use client";
 // Telemetriya: aeroportlardagi ekologik monitoring (havo sifati) stansiyalari — Oʻzbekiston xaritasida.
 // Maʼlumot /api/telemetry dan (server stansiyalarga oʻzi murojaat qiladi; manzillar brauzerga chiqmaydi).
-import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AP_FULL, AP_LIST, COORDS, REG_NAME, REG_SHORT } from "@/lib/static";
 import { ChevL, ChevR, apHolatlari, useDash, type ApHolat } from "@/lib/dash";
 import { AP_REGION, NAMED, UZ_PATHS, uzProject } from "@/lib/uzcalc";
@@ -43,6 +43,31 @@ function zoomTo(iso?: string | null): { k: number; tx: number; ty: number } {
   const w = Math.max((b[2] - b[0]) * 1.45, 300), h = Math.max((b[3] - b[1]) * 1.45, 200); // kichik viloyatda ham atrofi koʻrinsin
   const k = Math.min(1016 / w, 676 / h, 3.2);
   return { k, tx: 500 - cx * k, ty: 330 - cy * k };
+}
+type Zoom = { k: number; tx: number; ty: number };
+const ZOOM_MS = 1000;
+function useZoom(target: Zoom): Zoom {
+  const [z, setZ] = useState<Zoom>(target);
+  const cur = useRef(z);
+  const key = target.k.toFixed(4) + "," + target.tx.toFixed(2) + "," + target.ty.toFixed(2);
+  useEffect(() => {
+    const [k, tx, ty] = key.split(",").map(Number);
+    const from = cur.current, t0 = performance.now();
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let id = 0;
+    const step = (now: number) => {
+      const p = reduce ? 1 : Math.min(1, (now - t0) / ZOOM_MS);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; // easeInOutCubic
+      // masshtab logarifmik oraliqda — yaqinlashish bir tekis koʻrinadi
+      const kk = Math.exp(Math.log(from.k) + (Math.log(k) - Math.log(from.k)) * e);
+      const nz = { k: kk, tx: from.tx + (tx - from.tx) * e, ty: from.ty + (ty - from.ty) * e };
+      cur.current = nz; setZ(nz);
+      if (p < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [key]);
+  return z;
 }
 const PLAY_MS = 8_000; // slayder: keyingi aeroportga oʻtish oraligʻi
 const REFRESH_MS = 60_000;
@@ -649,8 +674,8 @@ export default function Telemetry() {
   const eff = code && withSt.includes(code) ? code : withSt[0] || "";
   const pickedReg = AP_REGION[eff];
   // tanlangan aeroport viloyatiga yaqinlashish; belgilar (pin, nom) oʻlchami deyarli oʻzgarmasin
-  const zm = zoomTo(pickedReg);
-  const inv = (x: number, y: number) => ({ transform: "translate(" + x + "px," + y + "px) scale(" + Math.pow(zm.k, -0.75) + ") translate(" + -x + "px," + -y + "px)" });
+  const zm = useZoom(zoomTo(pickedReg));
+  const inv = (x: number, y: number) => "translate(" + x + " " + y + ") scale(" + Math.pow(zm.k, -0.75) + ") translate(" + -x + " " + -y + ")";
   const stRegions = new Set(withSt.map((a) => AP_REGION[a]).filter(Boolean) as string[]);
 
   const pick = (a: string) => setCode(a);
@@ -682,7 +707,7 @@ export default function Telemetry() {
         <div className="uzm__mapcol">
           <div className="uzm__stage">
             <svg viewBox="-8 -8 1016 676" className="uzm__svg">
-              <g className="tel3__zoom" style={{ transform: "translate(" + zm.tx + "px," + zm.ty + "px) scale(" + zm.k + ")" }}>
+              <g className="tel3__zoom" transform={"translate(" + zm.tx + " " + zm.ty + ") scale(" + zm.k + ")"}>
               {UZ_PATHS.map((r) => {
                 const has = stRegions.has(r.iso);
                 return (
@@ -696,7 +721,7 @@ export default function Telemetry() {
                 if (!NAMED[r.iso]) return null;
                 const lx = r.label[0], ly = r.label[1] - 22;
                 const near = withSt.some((a) => { const c = COORDS[a]; if (!c) return false; const p = uzProject(c[0], c[1]); return Math.abs(p[0] - lx) < 90 && Math.abs(p[1] - ly) < 40; });
-                return near ? null : <text key={"n" + r.iso} x={lx} y={ly} textAnchor="middle" className="uzm__rname" style={inv(lx, ly)}>{REG_SHORT[r.iso]}</text>;
+                return near ? null : <text key={"n" + r.iso} x={lx} y={ly} textAnchor="middle" className="uzm__rname" transform={inv(lx, ly)}>{REG_SHORT[r.iso]}</text>;
               })}
               {withSt.map((a) => {
                 const c = COORDS[a], p = uzProject(c[0], c[1]), has = !!byAp[a], ok = has && byAp[a].some((s) => s.ok), fresh = has && byAp[a].some((s) => s.ok && !s.stale), on = a === eff, r = has || wxOf[a] ? 9 : 4;
@@ -704,7 +729,7 @@ export default function Telemetry() {
                 const lx = side === "left" ? p[0] - r - 6 : side === "right" ? p[0] + r + 6 : p[0];
                 const ly = side === "up" ? p[1] - r - 18 : side === "down" ? p[1] + r + 14 : p[1] - 2;
                 return (
-                  <g key={a} className={"uzm__pin" + (on ? " on" : "") + (closedAp.has(a) ? " tel__pin--closed" : "")} style={inv(p[0], p[1])} onClick={() => pick(a)}>
+                  <g key={a} className={"uzm__pin" + (on ? " on" : "") + (closedAp.has(a) ? " tel__pin--closed" : "")} transform={inv(p[0], p[1])} onClick={() => pick(a)}>
                     {closedAp.has(a) ? <circle cx={p[0]} cy={p[1]} r={r + 6} className="tel__alarm" /> : null}
                     {on ? <circle cx={p[0]} cy={p[1]} r={r + 7} className="uzm__ring" /> : null}
                     {fresh ? <circle cx={p[0]} cy={p[1]} r={r + 4} className="tel__pulse" /> : null}
