@@ -463,6 +463,15 @@ const surfTxt = (s: string) => SURF[s.toUpperCase()] || s.charAt(0).toUpperCase(
 const CC_TXT = ["juda sirpanchiq", "sirpanchiq", "sirpanchiq / oʻrtacha", "oʻrtacha", "oʻrtacha / yaxshi", "yaxshi", "quruq"];
 const fcTxt = (v: number | null) => (v == null ? "—" : (v > 1 ? v / 100 : v).toFixed(2).replace(".", ","));
 const hmU = (iso: string) => hm(iso) + " (UTC " + iso.slice(11, 16) + ")";
+// RWY 16 → "yoʻnalish ≈160° · qarama-qarshi uchi 34"; 08L → chap parallel yoʻlak
+function rwyInfo(d: string): string {
+  const m = d.match(/^(\d{1,2})([LCR])?$/);
+  if (!m) return "";
+  const n = +m[1], opp = ((n + 18 - 1) % 36) + 1;
+  const side = m[2] === "L" ? "chap" : m[2] === "R" ? "oʻng" : m[2] === "C" ? "markaziy" : "";
+  const oppSide = m[2] === "L" ? "R" : m[2] === "R" ? "L" : m[2] || "";
+  return (side ? side + " parallel yoʻlak · " : "") + "yoʻnalish ≈" + n * 10 + "° · qarama-qarshi uchi " + String(opp).padStart(2, "0") + oppSide;
+}
 
 function GrfBox({ g }: { g: Grf }) {
   if (!g.runways.length) return null;
@@ -476,7 +485,7 @@ function GrfBox({ g }: { g: Grf }) {
         return (
           <div key={r.rwy} className={"tel2__rwy" + (minCc <= 2 ? " is-bad" : minCc <= 4 ? " is-warn" : "")}>
             <div className="tel2__rwy-h">
-              <span className="tel2__rwy-b">RWY {r.rwy}</span>
+              <span className="tel2__rwy-b" title="RWY (runway) — uchish-qoʻnish yoʻlagi. Raqam — yoʻlakning magnit yoʻnalishi oʻnlik gradusda (16 → ≈160°). L/R — parallel yoʻlaklarning chap/oʻngi.">RWY {r.rwy}<small>{"Uchish-qoʻnish yoʻlagi · " + rwyInfo(r.rwy)}</small></span>
               <span className="tel2__rwy-t">{hmU(r.at)}{r.temp != null ? " · " + r.temp + " °C" : ""}</span>
             </div>
             <div className="tel2__rwy-g">

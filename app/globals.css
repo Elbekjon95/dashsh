@@ -976,3 +976,4 @@ body { background: var(--page); }
 .tel2__fc > b { font-size: 14px; font-weight: 750; color: var(--v-ink, #1d2733); }
 .tel2__fc > b.is-none { font-size: 12px; font-weight: 600; color: var(--v-muted, #5b6672); }
 .tel2__fc > small { font-size: 10px; font-weight: 500; color: var(--v-faint, #7a8591); line-height: 1.2; }
+.tel2__rwy-b small { margin-left: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0; color: var(--v-faint, #7a8591); }
