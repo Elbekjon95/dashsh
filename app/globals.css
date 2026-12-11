@@ -977,3 +977,9 @@ body { background: var(--page); }
 .tel2__fc > b.is-none { font-size: 12px; font-weight: 600; color: var(--v-muted, #5b6672); }
 .tel2__fc > small { font-size: 10px; font-weight: 500; color: var(--v-faint, #7a8591); line-height: 1.2; }
 .tel2__rwy-b small { margin-left: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0; color: var(--v-faint, #7a8591); }
+.tel2__fc > b em { font-style: normal; }
+.tel2__fc > b em.is-low { color: #c62828; }
+.tel2__fc > small.tel2__fc-min { color: var(--v-faint, #9aa3ad); font-size: 9.5px; }
+.tel2__unfit { margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: #c62828; color: #fff; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.tel2__unfit b { font-size: 12.5px; font-weight: 800; }
+.tel2__unfit span { font-size: 11px; opacity: 0.95; }

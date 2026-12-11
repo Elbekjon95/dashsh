@@ -1,7 +1,7 @@
 "use client";
 // Telemetriya: aeroportlardagi ekologik monitoring (havo sifati) stansiyalari — Oʻzbekiston xaritasida.
 // Maʼlumot /api/telemetry dan (server stansiyalarga oʻzi murojaat qiladi; manzillar brauzerga chiqmaydi).
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AP_FULL, AP_LIST, COORDS, REG_NAME, REG_SHORT } from "@/lib/static";
 import { ChevL, ChevR, apHolatlari, useDash, type ApHolat } from "@/lib/dash";
 import { AP_REGION, NAMED, UZ_PATHS, uzProject } from "@/lib/uzcalc";
@@ -463,6 +463,11 @@ const surfTxt = (s: string) => SURF[s.toUpperCase()] || s.charAt(0).toUpperCase(
 const CC_TXT = ["juda sirpanchiq", "sirpanchiq", "sirpanchiq / oʻrtacha", "oʻrtacha", "oʻrtacha / yaxshi", "yaxshi", "quruq"];
 const fcTxt = (v: number | null) => (v == null ? "—" : (v > 1 ? v / 100 : v).toFixed(2).replace(".", ","));
 const hmU = (iso: string) => hm(iso) + " (UTC " + iso.slice(11, 16) + ")";
+// Qoida: RWYCC = 0 va/yoki ATT-2 (va modifikatsiyalari) bilan oʻlchangan ilashish koeffitsienti 0,18 dan past boʻlsa —
+// aerodrom ekspluatatsiyaga yaroqsiz, ilashishni oshirish ishlari talab etiladi.
+const FC_MIN = 0.18;
+const fcNum = (v: number | null) => (v == null ? null : v > 1 ? v / 100 : v);
+const fcLow = (v: number | null) => { const n = fcNum(v); return n != null && n < FC_MIN - 1e-9; };
 // RWY 16 → "yoʻnalish ≈160° · qarama-qarshi uchi 34"; 08L → chap parallel yoʻlak
 function rwyInfo(d: string): string {
   const m = d.match(/^(\d{1,2})([LCR])?$/);
@@ -482,8 +487,12 @@ function GrfBox({ g }: { g: Grf }) {
         const fc = r.thirds.map((t) => t.fc);
         const measured = fc.some((v) => v != null);
         const minCc = Math.min(...r.thirds.map((t) => (t.cc == null ? 6 : t.cc)));
+        const why = [
+          ...(minCc === 0 ? ["yoʻlak holati kodi 0"] : []),
+          ...(fc.some(fcLow) ? ["ilashish koeffitsienti 0,18 dan past"] : []),
+        ];
         return (
-          <div key={r.rwy} className={"tel2__rwy" + (minCc <= 2 ? " is-bad" : minCc <= 4 ? " is-warn" : "")}>
+          <div key={r.rwy} className={"tel2__rwy" + (why.length || minCc <= 2 ? " is-bad" : minCc <= 4 ? " is-warn" : "")}>
             <div className="tel2__rwy-h">
               <span className="tel2__rwy-b" title="RWY (runway) — uchish-qoʻnish yoʻlagi. Raqam — yoʻlakning magnit yoʻnalishi oʻnlik gradusda (16 → ≈160°). L/R — parallel yoʻlaklarning chap/oʻngi.">RWY {r.rwy}<small>{"Uchish-qoʻnish yoʻlagi · " + rwyInfo(r.rwy)}</small></span>
               <span className="tel2__rwy-t">{hmU(r.at)}{r.temp != null ? " · " + r.temp + " °C" : ""}</span>
@@ -497,10 +506,19 @@ function GrfBox({ g }: { g: Grf }) {
               ))}
               <div className="tel2__fc">
                 <span>Ilashish koeffitsienti</span>
-                {measured ? <b>{fc.map(fcTxt).join(" / ")}</b> : <b className="is-none">oʻlchanmagan</b>}
+                {measured ? (
+                  <b>{fc.map((v, i) => <Fragment key={i}>{i ? " / " : ""}<em className={fcLow(v) ? "is-low" : undefined}>{fcTxt(v)}</em></Fragment>)}</b>
+                ) : <b className="is-none">oʻlchanmagan</b>}
                 {measured && r.device ? <small>{r.device}</small> : !measured && r.lastFc ? <small>{"oxirgi oʻlchov " + hm(r.lastFc.at) + ": " + r.lastFc.fc.map(fcTxt).join(" / ")}</small> : null}
+                <small className="tel2__fc-min">chegara: kamida 0,18</small>
               </div>
             </div>
+            {why.length ? (
+              <div className="tel2__unfit" title="RWYCC = 0 va/yoki ATT-2 turidagi uzluksiz oʻlchash qurilmasi bilan oʻlchangan ilashish koeffitsienti 0,18 dan past boʻlsa, aerodrom ekspluatatsiyaga yaroqsiz hisoblanadi.">
+                <b>⛔ Aerodrom ekspluatatsiyaga yaroqsiz</b>
+                <span>{"Sabab: " + why.join("; ") + ". Yoʻlakda ilashishni oshirish ishlari oʻtkazilishi talab etiladi."}</span>
+              </div>
+            ) : null}
           </div>
         );
       })}
