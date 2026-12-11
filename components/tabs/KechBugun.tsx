@@ -181,15 +181,13 @@ export default function KechBugun() {
         ) : <div className="vg__none">Bugun ob-havo sababli kechikkan yoki bekor qilingan reys yoʻq</div>}
       </Card>
 
-      <Card title="Bekor qilingan reyslar — bugun" hint="Barcha sabablar boʻyicha · sabab bazada faqat kechikish kodi va izohda boʻladi — aeroportlar bekor qilish sababini deyarli kiritmaydi">
+      <Card title="Bekor qilingan reyslar — bugun" hint="Barcha sabablar boʻyicha">
         {bek.length ? (
           <DataTable scroll rows={bek} cols={[
             { h: "Reys raqami", f: reys },
             { h: "Aeroport", f: (r) => place(r.ap) },
             { h: "Yoʻnalish", f: (r) => <>{r.tt === 1 ? "Uchish → " : "Qoʻnish ← "}<b>{r.a}</b><small>{placeName(r.a)}</small></> },
             { h: "Reja", n: true, f: (r) => hm(r.sch, bugun) },
-            { h: "Sabab", f: (r) => (r.kod && r.kod !== "-" ? <><b>{r.kod}</b><small>{dDesc(r.kod)}</small></> : r.izoh ? <small className="kb__izoh">{r.izoh}</small> : <small className="kb__nos">Sabab bazada koʻrsatilmagan</small>) },
-            { h: "Izoh", f: (r) => <small className="kb__izoh">{r.kod && r.kod !== "-" ? r.izoh || "" : ""}</small> },
           ]} />
         ) : <div className="vg__none">Bugun bekor qilingan reys yoʻq</div>}
       </Card>

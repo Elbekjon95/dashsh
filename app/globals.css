@@ -953,3 +953,26 @@ body { background: var(--page); }
 .tel3 .uzm__svg { overflow: hidden; }
 .tel3 .uzm__region { vector-effect: non-scaling-stroke; }
 .tel3 .tel3__legend { justify-content: flex-start; flex-wrap: wrap; margin-top: 6px; }
+
+/* Meteosharoit: uchish-qoʻnish yoʻlagi holati (GRF) — RWYCC va ilashish koeffitsienti */
+.tel2__grf { display: flex; flex-direction: column; gap: 6px; }
+.tel2__rwy { padding: 7px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(15, 95, 82, 0.08); }
+.tel2__rwy.is-warn { background: #fff6e8; border-color: #f3d39a; }
+.tel2__rwy.is-bad { background: #fdecea; border-color: #f2b8b2; }
+.tel2__rwy-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.tel2__rwy-b { font-size: 12px; font-weight: 800; letter-spacing: 0.03em; color: var(--v-ink, #1d2733); }
+.tel2__rwy-t { font-size: 10.5px; color: var(--v-faint, #7a8591); }
+.tel2__rwy-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 5px; align-items: stretch; }
+.tel2__cc { display: flex; align-items: center; gap: 7px; padding: 4px 7px; border-radius: 8px; min-width: 0; color: #0f5f52; background: #e3f4ee; }
+.tel2__cc b { font-size: 18px; font-weight: 800; line-height: 1; }
+.tel2__cc span { font-size: 10.5px; font-weight: 600; line-height: 1.2; min-width: 0; }
+.tel2__cc.cc6 { background: #d9f2e6; color: #12684f; }
+.tel2__cc.cc5 { background: #e3f4ee; color: #1b7a5f; }
+.tel2__cc.cc4, .tel2__cc.cc3 { background: #fff0d4; color: #a35f00; }
+.tel2__cc.cc2, .tel2__cc.cc1 { background: #ffe0d6; color: #c2410c; }
+.tel2__cc.cc0 { background: #fbd3ce; color: #b91c1c; }
+.tel2__fc { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 3px 8px; border-radius: 8px; background: rgba(15, 128, 112, 0.07); min-width: 0; }
+.tel2__fc > span { font-size: 10.5px; color: var(--v-faint, #7a8591); }
+.tel2__fc > b { font-size: 14px; font-weight: 750; color: var(--v-ink, #1d2733); }
+.tel2__fc > b.is-none { font-size: 12px; font-weight: 600; color: var(--v-muted, #5b6672); }
+.tel2__fc > small { font-size: 10px; font-weight: 500; color: var(--v-faint, #7a8591); line-height: 1.2; }

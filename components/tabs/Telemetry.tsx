@@ -447,15 +447,68 @@ function mIcon(r: MRow): ReactNode {
   if (l.startsWith("Prognoz")) return MI.clock;
   return MI.info;
 }
+// ───────── Uchish-qoʻnish yoʻlagi holati (GRF / RCR) ─────────
+type GrfThird = { cc: number | null; surf: string; cov: number | null; depth: number | null; fc: number | null };
+type GrfRwy = { rwy: string; at: string; temp: number | null; thirds: GrfThird[]; device: string | null; lastFc: { at: string; fc: (number | null)[]; device: string | null } | null };
+type Grf = { ap: string; runways: GrfRwy[] };
+const SURF: Record<string, string> = {
+  DRY: "Quruq", WET: "Nam", "STANDING WATER": "Turgan suv", "WET SNOW": "Nam qor", "DRY SNOW": "Quruq qor", SLUSH: "Qor botqogʻi",
+  ICE: "Muz", "WET ICE": "Nam muz", FROST: "Qirov", "COMPACTED SNOW": "Zichlangan qor", "SPECIALLY PREPARED WINTER RUNWAY": "Maxsus ishlov berilgan",
+  "WATER ON TOP OF COMPACTED SNOW": "Zichlangan qor ustida suv", "DRY SNOW ON TOP OF COMPACTED SNOW": "Zichlangan qor ustida quruq qor",
+  "WET SNOW ON TOP OF COMPACTED SNOW": "Zichlangan qor ustida nam qor", "DRY SNOW ON TOP OF ICE": "Muz ustida quruq qor", "WET SNOW ON TOP OF ICE": "Muz ustida nam qor",
+  "MOISTURIZE SNOW": "Nam qor", NR: "—",
+};
+const surfTxt = (s: string) => SURF[s.toUpperCase()] || s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+// RWYCC: 6 — quruq … 0 — juda sirpanchiq (ICAO GRF)
+const CC_TXT = ["juda sirpanchiq", "sirpanchiq", "sirpanchiq / oʻrtacha", "oʻrtacha", "oʻrtacha / yaxshi", "yaxshi", "quruq"];
+const fcTxt = (v: number | null) => (v == null ? "—" : (v > 1 ? v / 100 : v).toFixed(2).replace(".", ","));
+const hmU = (iso: string) => hm(iso) + " (UTC " + iso.slice(11, 16) + ")";
+
+function GrfBox({ g }: { g: Grf }) {
+  if (!g.runways.length) return null;
+  return (
+    <div className="tel2__metar tel2__grf">
+      <div className="tel2__metar-h"><b>Uchish-qoʻnish yoʻlagi holati va ilashish koeffitsienti</b></div>
+      {g.runways.map((r) => {
+        const fc = r.thirds.map((t) => t.fc);
+        const measured = fc.some((v) => v != null);
+        const minCc = Math.min(...r.thirds.map((t) => (t.cc == null ? 6 : t.cc)));
+        return (
+          <div key={r.rwy} className={"tel2__rwy" + (minCc <= 2 ? " is-bad" : minCc <= 4 ? " is-warn" : "")}>
+            <div className="tel2__rwy-h">
+              <span className="tel2__rwy-b">RWY {r.rwy}</span>
+              <span className="tel2__rwy-t">{hmU(r.at)}{r.temp != null ? " · " + r.temp + " °C" : ""}</span>
+            </div>
+            <div className="tel2__rwy-g">
+              {r.thirds.map((t, i) => (
+                <div key={i} className={"tel2__cc cc" + (t.cc ?? "x")} title={"RWYCC " + (t.cc ?? "—") + (t.cc != null ? " — " + CC_TXT[t.cc] : "")}>
+                  <b>{t.cc ?? "—"}</b>
+                  <span>{surfTxt(t.surf)}{t.cov != null && t.surf.toUpperCase() !== "DRY" ? " · " + t.cov + "%" : ""}{t.depth != null ? " · " + t.depth + " mm" : ""}</span>
+                </div>
+              ))}
+              <div className="tel2__fc">
+                <span>Ilashish koeffitsienti</span>
+                {measured ? <b>{fc.map(fcTxt).join(" / ")}</b> : <b className="is-none">oʻlchanmagan</b>}
+                {measured && r.device ? <small>{r.device}</small> : !measured && r.lastFc ? <small>{"oxirgi oʻlchov " + hm(r.lastFc.at) + ": " + r.lastFc.fc.map(fcTxt).join(" / ")}</small> : null}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function MetarBox({ w }: { w: Wx }) {
-  // harorat, bosim, shamol yuqoridagi kartalarda bor — bu yerda faqat qoʻshimcha maʼlumot (shudring nuqtasi, shamol zarbi)
-  const rows = decodeMetar(w.raw || "").flatMap((r): MRow[] => {
-    if (r.l.startsWith("Bosim")) return [];
-    if (r.l.startsWith("Harorat")) { const d = r.v.split(" / ")[1]; return d && d !== "—" ? [{ l: "Shudring nuqtasi", v: d }] : []; }
-    if (r.l.startsWith("Shamol")) { const z = r.v.match(/zarb: (\d+) m\/s/); return z ? [{ l: "Shamol zarbi", v: z[1] + " m/s gacha", tone: r.tone }] : []; }
-    return [r];
-  });
-  if (!rows.length) return null;
+  // har bir aeroportda faqat 3 ta koʻrsatkich: koʻrinish, yoʻlakdagi koʻrinish (RVR), ob-havo hodisalari
+  const all = decodeMetar(w.raw || "");
+  const find = (p: string) => all.filter((r) => r.l.startsWith(p));
+  const vis = find("Koʻrinish"), rvr = find("Yoʻlakdagi"), wxr = find("Ob-havo hodisalari");
+  const rows: MRow[] = [
+    ...(vis.length ? vis : [{ l: "Koʻrinish", v: "—" }]),
+    ...(rvr.length ? rvr : [{ l: "Yoʻlakdagi koʻrinish (RVR)", v: "berilmagan (koʻrinish yaxshi)" }]),
+    ...(wxr.length ? wxr : [{ l: "Ob-havo hodisalari", v: "Ahamiyatli hodisa yoʻq" }]),
+  ];
   return (
     <div className="tel2__metar" title={"METAR: " + (w.raw || "") + " · manba: aviationweather.gov"}>
       <div className="tel2__metar-h"><b>Aerodrom ob-havo hisoboti (METAR)</b></div>
@@ -513,7 +566,7 @@ function DustCard({ p }: { p: Param }) {
   );
 }
 
-function Panel({ code, st, wx, air, hol, nav, onHold }: { code: string; st: Station[]; wx?: Wx; air?: Air; hol?: ApHolat; nav: ReactNode; onHold: (v: boolean) => void }) {
+function Panel({ code, st, wx, air, grf, hol, nav, onHold }: { code: string; st: Station[]; wx?: Wx; air?: Air; grf?: Grf; hol?: ApHolat; nav: ReactNode; onHold: (v: boolean) => void }) {
   const s = st[0];
   // stansiyadan maʼlumot boʻlmasa — ob-havo koʻrsatkichlari OpenWeather dan
   const fromWx = !(s && s.ok) && !!(wx && wx.ok);
@@ -612,6 +665,7 @@ function Panel({ code, st, wx, air, hol, nav, onHold }: { code: string; st: Stat
           {dust.length ? <>{sec("d")}<div className="tel2__dgrid">{dust.map((p) => <DustCard key={p.key} p={p} />)}</div></> : null}
           {gases.length ? <>{sec("g")}<div className="uzm__tiles tel__tiles">{gases.map((p) => <ParamTile key={p.key} p={p} />)}</div></> : null}
           {wx && wx.ok && wx.src === "metar" && wx.raw ? <MetarBox w={wx} /> : null}
+          {grf ? <GrfBox g={grf} /> : null}
         </div>
       )}
       {s && s.ok ? (
@@ -630,7 +684,7 @@ function Panel({ code, st, wx, air, hol, nav, onHold }: { code: string; st: Stat
 }
 
 export default function Telemetry() {
-  const [data, setData] = useState<{ stations: Station[]; weather?: Wx[]; air?: Air[]; configured: boolean } | null>(null);
+  const [data, setData] = useState<{ stations: Station[]; weather?: Wx[]; air?: Air[]; grf?: Grf[]; configured: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [hold, setHold] = useState(false);
@@ -654,6 +708,7 @@ export default function Telemetry() {
   }, []);
 
   // aeroport → stansiyalar
+  const grfOf = useMemo(() => { const m: Record<string, Grf> = {}; (data?.grf || []).forEach((g) => { m[g.ap] = g; }); return m; }, [data]);
   const airOf = useMemo(() => { const m: Record<string, Air> = {}; (data?.air || []).forEach((a) => { if (a.ok) m[a.ap] = a; }); return m; }, [data]);
   const wxOf = useMemo(() => { const m: Record<string, Wx> = {}; (data?.weather || []).forEach((w) => { if (w.ok) m[w.ap] = w; }); return m; }, [data]);
   const byAp = useMemo(() => {
@@ -756,7 +811,7 @@ export default function Telemetry() {
           <div className="uzm__legend tel3__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman yoki zaxiraga yoʻnaltirish)</span></div>
         </div>
         {eff ? (
-          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} air={airOf[eff]} hol={hol[eff]} onHold={setHold}
+          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} air={airOf[eff]} grf={grfOf[eff]} hol={hol[eff]} onHold={setHold}
             nav={withSt.length > 1 ? (
               <div className="uzm__arrows">
                 <button aria-label="Oldingi" onClick={() => step(-1)}><ChevL /></button>

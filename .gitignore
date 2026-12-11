@@ -46,3 +46,6 @@ next-env.d.ts
 
 # foydalanuvchilar ombori (parol xeshlari): GitHub ga tushmasin
 /data/
+
+# tashqi API hujjati — ichida login/parol bor
+EXTERNAL_API.md
