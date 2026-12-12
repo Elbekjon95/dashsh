@@ -69,7 +69,8 @@ function useZoom(target: Zoom): Zoom {
   }, [key]);
   return z;
 }
-const PLAY_MS = 8_000; // slayder: keyingi aeroportga oʻtish oraligʻi
+const PLAY_MS = 16_000; // slayder: har bir aeroport 16 s koʻrsatiladi
+const PAGE_MS = 8_000; // aeroport ichidagi slayder: 2 sahifa, har biri 8 s
 const REFRESH_MS = 60_000;
 
 // kichik chiziqli ikonkalar (lucide uslubida) — har bir koʻrsatkich bir qarashda tushunarli boʻlishi uchun
@@ -593,8 +594,17 @@ function DustCard({ p }: { p: Param }) {
   );
 }
 
-function Panel({ code, st, wx, air, grf, hol, nav, onHold }: { code: string; st: Station[]; wx?: Wx; air?: Air; grf?: Grf; hol?: ApHolat; nav: ReactNode; onHold: (v: boolean) => void }) {
+function Panel({ code, st, wx, air, grf, hol, nav, hold, onHold }: { code: string; st: Station[]; wx?: Wx; air?: Air; grf?: Grf; hol?: ApHolat; nav: ReactNode; hold: boolean; onHold: (v: boolean) => void }) {
   const s = st[0];
+  // ichki slayder: 1-sahifa — ob-havo, chang, gazlar; 2-sahifa — METAR va yoʻlak holati (GRF)
+  const hasP2 = !!(wx && wx.ok && wx.src === "metar" && wx.raw) || !!(grf && grf.runways.length);
+  const [pg, setPg] = useState(0);
+  const page = hasP2 ? pg : 0;
+  useEffect(() => {
+    if (!hasP2 || hold) return;
+    const id = setTimeout(() => setPg((x) => 1 - x), PAGE_MS);
+    return () => clearTimeout(id);
+  }, [hasP2, hold, page]);
   // stansiyadan maʼlumot boʻlmasa — ob-havo koʻrsatkichlari OpenWeather dan
   const fromWx = !(s && s.ok) && !!(wx && wx.ok);
   const wxParams: Param[] = fromWx && wx ? [
@@ -661,8 +671,19 @@ function Panel({ code, st, wx, air, grf, hol, nav, onHold }: { code: string; st:
         <div className="vg__none">Stansiyadan maʼlumot kelmadi: {s.err}</div>
       ) : (
         <div className="tel2__body">
+          {hasP2 ? (
+            <div className="tel2__tabs" role="tablist">
+              {["Ob-havo va havo sifati", "METAR va yoʻlak holati"].map((l, i) => (
+                <button key={i} type="button" role="tab" aria-selected={page === i} className={"tel2__tab" + (page === i ? " is-on" : "") + (hold ? " is-hold" : "")} onClick={() => setPg(i)}>
+                  <span>{l}</span>{page === i ? <i key={i + "-" + page + "-" + hold} style={{ animationDuration: PAGE_MS + "ms" }} /> : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {closedDiv ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — reyslar zaxiraga yoʻnaltirilmoqda</b>{"Boshlangan: " + hmS(hol!.at) + " · zaxiraga qoʻngan reyslar: " + hol!.div.length + " (" + altList + ")"}</span></div> : null}
           {!closedDiv && !reopened && fog && vis.v != null ? <div className="tel2__closed">{TI.warn}<span><b>Aeroport ishlamayapti — tuman</b>Koʻrinish {visTxt(vis.v)} (250 m dan past) · manba: {vis.src === "st" ? "stansiya" : srcName(wx)}</span></div> : null}
+          <div className="tel2__pages">
+          <div className={"tel2__page" + (page === 0 ? " is-on" : "")} aria-hidden={page !== 0}>
           {sec("w")}
           <div className="tel2__wgrid">
             <div className="tel2__card tel2__temp">
@@ -691,8 +712,14 @@ function Panel({ code, st, wx, air, grf, hol, nav, onHold }: { code: string; st:
           </div>
           {dust.length ? <>{sec("d")}<div className="tel2__dgrid">{dust.map((p) => <DustCard key={p.key} p={p} />)}</div></> : null}
           {gases.length ? <>{sec("g")}<div className="uzm__tiles tel__tiles">{gases.map((p) => <ParamTile key={p.key} p={p} />)}</div></> : null}
-          {wx && wx.ok && wx.src === "metar" && wx.raw ? <MetarBox w={wx} /> : null}
-          {grf ? <GrfBox g={grf} /> : null}
+          </div>
+          {hasP2 ? (
+            <div className={"tel2__page tel2__page--2" + (page === 1 ? " is-on" : "")} aria-hidden={page !== 1}>
+              {wx && wx.ok && wx.src === "metar" && wx.raw ? <MetarBox w={wx} /> : null}
+              {grf ? <GrfBox g={grf} /> : null}
+            </div>
+          ) : null}
+          </div>
         </div>
       )}
       {s && s.ok ? (
@@ -838,7 +865,7 @@ export default function Telemetry() {
           <div className="uzm__legend tel3__legend"><span className="tel__leg"><i className="tel__leg-on" />ishlayapti</span><span className="tel__leg"><i className="tel__leg-stale" />aloqa uzilgan</span><span className="tel__leg"><i className="tel__leg-err" />maʼlumot kelmadi</span><span className="tel__leg"><i className="tel__leg-closed" />ishlamayapti (tuman yoki zaxiraga yoʻnaltirish)</span></div>
         </div>
         {eff ? (
-          <Panel code={eff} st={byAp[eff] || []} wx={wxOf[eff]} air={airOf[eff]} grf={grfOf[eff]} hol={hol[eff]} onHold={setHold}
+          <Panel key={eff} hold={hold} code={eff} st={byAp[eff] || []} wx={wxOf[eff]} air={airOf[eff]} grf={grfOf[eff]} hol={hol[eff]} onHold={setHold}
             nav={withSt.length > 1 ? (
               <div className="uzm__arrows">
                 <button aria-label="Oldingi" onClick={() => step(-1)}><ChevL /></button>
