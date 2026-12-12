@@ -999,3 +999,6 @@ body { background: var(--page); }
 .tel2__page.is-on { opacity: 1; visibility: visible; transform: none; transition: opacity .45s ease, transform .45s ease, visibility 0s; pointer-events: auto; }
 .tel2__page--2 .tel2__metar:first-child { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .tel2__page, .tel2__page.is-on { transition: none; transform: none; } .tel2__tab i { animation: none; transform: scaleX(1); } }
+
+/* TV rejim: Meteosharoit xaritasi kesilmasin — umumiy kiosk cheklovi (max-height) bu yerda kerak emas, xarita ustunni toʻliq egallaydi */
+.kiosk .tel3 .uzm__svg { max-height: none; }
